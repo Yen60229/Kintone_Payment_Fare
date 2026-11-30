@@ -211,12 +211,12 @@ check('三個 submit 事件都有註冊；有錯都會擋，訊息每條一行�
   }
 });
 
-check('form fields 只讀一次（快取），參數是請款單的 App ID 與 GET', async () => {
+check('form fields 只讀一次（快取），參數是正式區請款單的 App ID 與 GET', async () => {
   const s = setup(async () => formFields());
   for (const type of EVENTS) await s.fire(type, rec());
   assert.strictEqual(s.apiCalls.length, 1);
   assert.strictEqual(s.apiCalls[0].method, 'GET');
-  assert.strictEqual(s.apiCalls[0].params.app, C.APPS.TRAFFIC_PAYMENT);
+  assert.strictEqual(s.apiCalls[0].params.app, C.ENV_SETTINGS.prod.APPS.TRAFFIC_PAYMENT);
   assert.ok(s.apiCalls[0].url.includes('/k/v1/app/form/fields'));
 });
 

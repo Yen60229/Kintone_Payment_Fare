@@ -9,7 +9,8 @@
   //
   // 【上傳順序】規則主檔的 JavaScript（PC）：① payment_request_config.js ② 本檔。
   //   config 是自包含的 IIFE（不用打包），在規則主檔執行時 APPS.PAYMENT 會是規則主檔自己的 ID，
-  //   所以本檔讀請款單表單設定一律用 APPS.TRAFFIC_PAYMENT。
+  //   規則主檔兩區共用，config 在這裡判斷成 test，所以本檔固定讀正式區請款單：
+  //   ENV_SETTINGS.prod.APPS.TRAFFIC_PAYMENT（不跟目前環境走）。
   // 事件走 PR_KT.on（規則主檔只有 PC，PR_KT 在桌面版等於 kintone.events.on）。
   // 手機版不用上傳。
   //
@@ -25,6 +26,7 @@
 
   const M = C.REF_FIELDS.TRAFFIC_RULE_MASTER;
   const TABLE = C.FIELDS.TRAFFIC_TABLE;
+  const FORM_APP = C.ENV_SETTINGS.prod.APPS.TRAFFIC_PAYMENT; // 正式區請款單
   const SUBMIT_EVENTS = ['app.record.create.submit', 'app.record.edit.submit', 'app.record.index.edit.submit'];
   const NO_FORM_MESSAGE = '讀不到交通費請款單的欄位設定，無法檢查名稱，請稍後再試或聯絡系統管理員';
 
@@ -114,7 +116,7 @@
   const loadOptions = () => {
     if (!optionsPromise) {
       optionsPromise = kintone
-        .api(kintone.api.url('/k/v1/app/form/fields', true), 'GET', { app: C.APPS.TRAFFIC_PAYMENT })
+        .api(kintone.api.url('/k/v1/app/form/fields', true), 'GET', { app: FORM_APP })
         .then((resp) => extractOptions(resp && resp.properties))
         .catch((err) => {
           optionsPromise = null;
