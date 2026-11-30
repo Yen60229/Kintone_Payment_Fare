@@ -884,10 +884,11 @@ function clearOwnerOrg(event) {
  * 選單位的視窗（和 723 交際費同一種）：每個所屬單位一顆按鈕，點了就帶入；可取消時最下面多一顆「取消」。
  * 樣式在 payment_request.css 的 .pr-org-picker*。
  * @param {Array} orgs  /v1/user/organizations.json 的 organizationTitles
- * @param {{ heading: string, hint: string, keepable: boolean }} p
+ * @param {{ heading: string, hint: string, keepable: boolean, currentCode?: string }} p
+ *   currentCode：目前的部門，那顆按鈕標「（目前）」
  * @returns {Promise<Object|null>} 點到的那筆 organizationTitles；按取消回傳 null
  */
-const openOrgDialog = (orgs, { heading, hint, keepable }) =>
+const openOrgDialog = (orgs, { heading, hint, keepable, currentCode = '' }) =>
   new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'pr-org-picker-overlay';
@@ -912,8 +913,9 @@ const openOrgDialog = (orgs, { heading, hint, keepable }) =>
     orgs.forEach((o) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'pr-org-picker__option';
-      btn.textContent = o.organization.name;
+      const isCurrent = Boolean(currentCode) && o.organization.code === currentCode;
+      btn.className = isCurrent ? 'pr-org-picker__option is-current' : 'pr-org-picker__option';
+      btn.textContent = isCurrent ? `${o.organization.name}（目前）` : o.organization.name;
       btn.addEventListener('click', () => close(o));
       box.appendChild(btn);
     });
@@ -940,13 +942,14 @@ let orgDialogQueue = Promise.resolve();
  * @param {string} userName
  * @param {{ subject?: string, hint?: string, keepable?: boolean, isCurrent?: Function }} [opts]
  *   subject：「費用所屬人」或「申請人」；isCurrent：排隊輪到時再確認這次查詢還算數（使用者已改人就不開視窗）
+ *   heading：視窗標題（不給用預設）；currentCode：目前的部門（標「（目前）」）
  * @returns {Promise<Object|null>} organizationTitles 的其中一筆
  */
-const pickOrg = (orgs, userName, { subject = '費用所屬人', hint = '', keepable = true, isCurrent = () => true } = {}) => {
+const pickOrg = (orgs, userName, { subject = '費用所屬人', hint = '', keepable = true, isCurrent = () => true, heading = '', currentCode = '' } = {}) => {
   if (orgs.length <= 1) return Promise.resolve(orgs[0] || null);
   const open = () => {
     if (!isCurrent()) return null;
-    return openOrgDialog(orgs, { heading: `${userName} 有多個所屬單位，請選擇${subject}部門：`, hint, keepable });
+    return openOrgDialog(orgs, { heading: heading || `${userName} 有多個所屬單位，請選擇${subject}部門：`, hint, keepable, currentCode });
   };
   const picked = orgDialogQueue.then(open, open);
   orgDialogQueue = picked.catch(() => null);
@@ -997,8 +1000,23 @@ const warnNoOrg = (subject) => {
   notify('warning', title, text);
 };
 
-// 申請人部門（申請人部門帶入.js）共用同一套查單位與選單位視窗
-export const ORG_PICKER = Object.freeze({ fetchUserOrgs, pickOrg, warnNoOrg, fetchPrimaryOrgId, primaryOrgOf });
+/**
+ * 把費用所屬人部門換成指定單位，跑和「改費用所屬人後帶入部門」相同的後續：公司名稱重算、簽核人員與會計單位重排。
+ * 給「更換所屬部門」按鈕（費用所屬人部門切換.js）用；同時作廢還在查詢中的改費用所屬人結果，避免被蓋回去。
+ * @param {{ code: string, name: string }} org
+ */
+const applyOwnerOrg = async (org) => {
+  expenseOwnerChangeSeq += 1;
+  const current = await KT.whenIdle();
+  current.record[F.EXPENSE_OWNER_ORG].value = [{ code: org.code, name: org.name }];
+  current.record[F.EXPENSE_OWNER_ORG].disabled = true;
+  COMPANY_NAME.apply(current.record);
+  KT.record().set(current);
+  handleExpenseOwnerOrgChange({ record: KT.record().get().record });
+};
+
+// 申請人部門（申請人部門帶入.js）、更換所屬部門按鈕（費用所屬人部門切換.js）共用同一套查單位與選單位視窗
+export const ORG_PICKER = Object.freeze({ fetchUserOrgs, pickOrg, warnNoOrg, fetchPrimaryOrgId, primaryOrgOf, applyOwnerOrg });
 
 /**
  * 「指定簽核人」視窗按取消、一位簽核人都沒指定（PR_MANUAL_SIGNERS 呼叫）：
@@ -1053,7 +1071,8 @@ function handleExpenseOwnerChange(event, { keepIfValid = false } = {}) {
       const currentCode = (await KT.whenIdle()).record[F.EXPENSE_OWNER_ORG]?.value?.[0]?.code;
       if (seq !== expenseOwnerChangeSeq) return;
       const currentValid = orgs.some((o) => o.organization.code === currentCode);
-      if (keepIfValid && (primary ? primary.organization.code === currentCode : currentValid)) return;
+      // 新增畫面（含複製）：帶過來的部門還是他的單位就保留，不被優先組織蓋掉（2026-11-30）
+      if (keepIfValid && currentValid) return;
 
       const picked =
         primary ||

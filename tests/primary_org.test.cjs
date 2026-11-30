@@ -184,17 +184,27 @@ const check = async (label, fn) => {
     assert.deepStrictEqual(orgValue(), ['物流部-業務企劃課']);
   });
 
-  await check('新增畫面：原部門雖是他的單位，但不是優先組織 → 改帶優先組織；原部門就是優先組織 → 不動', async () => {
+  await check('新增畫面（含複製）：原部門是他的單位就保留，不被優先組織蓋掉；部門空白或不是他的單位 → 帶優先組織', async () => {
     reset({ orgCode: '總務部' });
     env.primaryA = '22';
+    let before = clone(env.live[F.EXPENSE_OWNER_ORG]);
     fire('app.record.create.show');
     await settle();
     assert.strictEqual(env.dialogs.length, 0);
-    assert.deepStrictEqual(orgValue(), ['總務部-資訊課']);
+    assert.deepStrictEqual(env.live[F.EXPENSE_OWNER_ORG], before, '非優先但有效的部門保留');
+
+    for (const orgCode of ['', 'OLD']) {
+      reset({ orgCode });
+      env.primaryA = '22';
+      fire('app.record.create.show');
+      await settle();
+      assert.strictEqual(env.dialogs.length, 0, orgCode);
+      assert.deepStrictEqual(orgValue(), ['總務部-資訊課'], orgCode);
+    }
 
     reset({ orgCode: '總務部-資訊課' });
     env.primaryA = '22';
-    const before = clone(env.live[F.EXPENSE_OWNER_ORG]);
+    before = clone(env.live[F.EXPENSE_OWNER_ORG]);
     fire('app.record.create.show');
     await settle();
     assert.deepStrictEqual(env.live[F.EXPENSE_OWNER_ORG], before);

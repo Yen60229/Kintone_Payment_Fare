@@ -58,7 +58,7 @@ const makeElement = () => {
  */
 const readOrgPicker = (overlay) => {
   const box = overlay.children[0];
-  const byClass = (cls) => box.children.filter((c) => c.className === cls);
+  const byClass = (cls) => box.children.filter((c) => String(c.className).split(' ').includes(cls));
   const options = byClass('pr-org-picker__option');
   return {
     title: byClass('pr-org-picker__title')[0]?.textContent || '',

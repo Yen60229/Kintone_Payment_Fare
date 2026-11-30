@@ -27,7 +27,7 @@
 ```bash
 npm test && bash tests/syntax.test.sh && npm run scan
 ```
-目前基準：**43 支測試／879 項斷言**、語法檢查 **34 檔**、硬編碼掃描 **12 處**。
+目前基準：**44 支測試／900 項斷言**、語法檢查 **35 檔**、硬編碼掃描 **12 處**。
 掃描數字若無故上升，多半是**註解裡寫了 App ID 數字**（規則 1 刻意連註解一起掃）——
 註解請改引用常數名（如 `APPS.APPROVAL_FLOW`），不要寫 App 的數字。
 測試檔命名 `tests/*.test.cjs`（plug-in 為 `plugins/*/tests/*.test.cjs`），`scripts/run-tests.cjs` 會自動找到，不用改 `package.json`。
@@ -56,7 +56,7 @@ npm test && bash tests/syntax.test.sh && npm run scan
 模組檔名用固定功能名、不加日期（版本看 git）；新模組也照這個規則命名。
 **不打包、放專案最外層直接上傳**：`payment_request.css`（全部樣式只有這一個檔，PC／手機同一份）、
 `交通費明細規則主檔檢查.js`（**上傳到 App 752 規則主檔**，前面只放 `payment_request_config.js` 原始檔；
-讀請款單設定用 `APPS.TRAFFIC_PAYMENT`，不能用 `APPS.PAYMENT`）、
+固定讀正式區請款單 `ENV_SETTINGS.prod.APPS.TRAFFIC_PAYMENT`，不能用 `APPS.PAYMENT`）、
 `員工帳號匯入.js`（**上傳到員工匯款帳號主檔 `APPS.EMPLOYEE_ACCOUNT`**，前面放 SweetAlert2、SheetJS、`payment_request_config.js` 原始檔）——不要把它們加回 `src/index.js`。
 **模組一律寫 ES module**（現況文件 §2.16）：載入時只定義函式，事件／DOM／計時器都放在 `export const install = () => {…}`，入口寫 `import '../x.js?install';`（註冊順序＝入口排列順序）；模組之間用 `import`，不要新增 `window.PR_*`。只提供函式、沒有 install 的入口寫 `import '../x.js';`。
 只有 config、`欄位標籤說明圖示.js`、`交通費明細規則主檔檢查.js`（752 要單獨上傳原始檔）、`員工帳號匯入.js`（員工匯款帳號主檔單獨上傳）維持傳統 script（`build_targets.test` 會檢查）。

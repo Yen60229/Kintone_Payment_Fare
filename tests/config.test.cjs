@@ -238,6 +238,7 @@ check('SPACES 空白欄位 ID 正確（說明文字三格、受款人按鈕、�
       EXPECTED_PAY_DATE_NOTE: 'Space_Expected_Pay_Date',
       MANUAL_SIGNERS: 'Space_Manual_Signers',
       PDF_BUTTON: 'Purchase_button',
+      CHANGE_DEP: 'Change_Dep',
     },
   );
 });

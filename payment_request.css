@@ -265,6 +265,20 @@
   font-size: 14px;
 }
 .pr-org-picker__option:hover { background: #deeeff; }
+.pr-org-picker__option.is-current { border-color: #3498db; background: #eaf4fc; font-weight: bold; }
+.pr-org-picker__title { white-space: pre-line; }
+
+/* 「更換所屬部門」按鈕（費用所屬人部門切換.js，空白欄位 Change_Dep） */
+.pr-change-dep__btn {
+  padding: 6px 14px;
+  border: 1px solid #3498db;
+  border-radius: 4px;
+  background: #fff;
+  color: #3498db;
+  font-size: 13px;
+  cursor: pointer;
+}
+.pr-change-dep__btn:hover { background: #eaf4fc; }
 .pr-org-picker__cancel {
   padding: 8px 14px;
   margin-top: 4px;

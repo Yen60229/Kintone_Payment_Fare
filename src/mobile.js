@@ -32,6 +32,7 @@ import '../費用所屬人確認.js?install';
 import '../使用者主檔快取.js';
 import '../手動簽核人設定.js?install';
 import '../申請人部門帶入.js?install';
+import '../費用所屬人部門切換.js?install';
 import '../交通費明細規則.js?install';
 import '../預計付款日.js?install';
 import '../受款人填寫設定.js?install';

@@ -165,7 +165,7 @@
   //   正式區和測試區共用同一批主檔、管理員與群組：prod 照抄 test，只有 TRAFFIC_PAYMENT（請款單本身）不同。
   //     哪一項之後要分開，就在 prod 裡覆寫那一項。null 永遠對不到 App ID；選到的環境若還有 null，本檔直接報錯。
   //   主檔共用 → 在規則主檔／員工匯款帳號主檔執行時兩區都對得到，取先列的 test（TRAFFIC_PAYMENT＝測試區請款單）；
-  //     規則主檔檢查因此讀測試區請款單的下拉選項，兩區請款單的子表格選項要保持一致。
+  //     規則主檔檢查例外：固定讀 prod 的 TRAFFIC_PAYMENT（正式區請款單）下拉選項；兩區請款單的子表格選項要保持一致。
   //   DIRECTOR_UPLINE_RULES 與請款單（請購_庶務_轉請款單）的 DIRECTOR_UPLINE 相同，改一邊要同步另一邊。
   const ENV_SETTINGS = (() => {
     const test = Object.freeze({
@@ -361,6 +361,7 @@
     EXPECTED_PAY_DATE_NOTE: 'Space_Expected_Pay_Date', // 預計付款日旁的說明文字
     MANUAL_SIGNERS: 'Space_Manual_Signers', // 簽核流程群組裡的「設定簽核人」按鈕（手動簽核人設定）
     PDF_BUTTON: 'Purchase_button', // 詳細頁「下載此筆交通費請款單PDF」按鈕（檔案批次）
+    CHANGE_DEP: 'Change_Dep', // 「更換所屬部門」按鈕（費用所屬人部門切換）
   });
 
   // ── 欄位代碼註冊表：邏輯名 → kintone 欄位代碼（單一事實來源）───────────────
