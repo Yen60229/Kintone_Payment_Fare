@@ -50,6 +50,26 @@ const changeOwnerOrg = async () => {
   await ORG_PICKER.applyOwnerOrg({ code: picked.organization.code, name: picked.organization.name });
 };
 
+/**
+ * 存檔被部門相關檢查擋下時的提示（payment_request_submit 接在錯誤訊息後面）。
+ * 費用所屬人有多個所屬單位、畫面上又有按鈕（可編輯狀態）才回「※ …」一行，其餘回空字串；查詢失敗不影響原本的錯誤。
+ */
+const switchHint = async (record) => {
+  const owner = record[F.EXPENSE_OWNER]?.value?.[0];
+  if (!owner?.code || !SIGNING_CHAIN.isEditableStatus(record[F.STATUS_FIELD]?.value)) return '';
+  try {
+    const orgs = await ORG_PICKER.fetchUserOrgs(owner.code);
+    if (orgs.length < 2) return '';
+  } catch (err) {
+    console.warn('[更換所屬部門] 查所屬單位失敗，不顯示切換提示:', err);
+    return '';
+  }
+  const current = record[F.EXPENSE_OWNER_ORG]?.value?.[0]?.name || '（未選）';
+  return `※ ${owner.name || owner.code} 有多個所屬部門，目前是「${current}」。若這張請款屬於其他部門，**請按表單上的「更換所屬部門」按鈕**切換後再儲存`;
+};
+
+export const OWNER_ORG_SWITCH = Object.freeze({ switchHint });
+
 /** create／edit.show：在空白欄位放按鈕 */
 const renderButton = (event) => {
   const space = KT.record().getSpaceElement?.(C.SPACES.CHANGE_DEP);

@@ -142,4 +142,15 @@ check('只有一個單位 → 提示不用更換；沒選費用所屬人 → 提
   assert.strictEqual(none.calls.length, 0);
 });
 
+check('存檔提示：多個單位＋可編輯狀態才有；單一單位、不可編輯、沒選費用所屬人 → 空字串', async () => {
+  const multi = setup({ orgs: { u1: [ORG_A, ORG_B] } });
+  const { switchHint } = multi.mod.OWNER_ORG_SWITCH;
+  const hint = await switchHint(multi.record());
+  assert.ok(hint.startsWith('※ ') && hint.includes('王部長') && hint.includes('「物流部」') && hint.includes('「更換所屬部門」'), hint);
+  assert.strictEqual(await switchHint(multi.record({ status: '會計審核中' })), '');
+  assert.strictEqual(await switchHint(multi.record({ owner: null })), '');
+  const one = setup({ orgs: { u1: [ORG_A] } });
+  assert.strictEqual(await one.mod.OWNER_ORG_SWITCH.switchHint(one.record()), '');
+});
+
 done();

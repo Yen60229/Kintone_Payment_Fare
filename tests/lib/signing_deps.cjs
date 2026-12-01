@@ -43,6 +43,7 @@ const SUBMIT_ABSENT = {
   'signing_personnel_manager.js': { SIGNING_CHAIN: { applyOnSave: none, applyAccountingOnSave: none } },
   '部長上一階主管.js': { DIRECTOR_UPLINE: { apply: none } },
   '手動簽核人設定.js': { MANUAL_SIGNERS: { validate: none } },
+  '費用所屬人部門切換.js': { OWNER_ORG_SWITCH: { switchHint: () => Promise.resolve('') } },
 };
 
 /**

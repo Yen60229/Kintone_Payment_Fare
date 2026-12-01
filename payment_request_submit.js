@@ -5,6 +5,7 @@ import { DIRECTOR_UPLINE } from './部長上一階主管.js';
 import { MANUAL_SIGNERS } from './手動簽核人設定.js';
 import { OWNER_CONFIRM } from './費用所屬人確認.js';
 import { TRAFFIC_RULES } from './交通費明細規則.js';
+import { OWNER_ORG_SWITCH } from './費用所屬人部門切換.js';
 
 // 桌面版／手機版共用的 kintone 入口（見 payment_request_config.js 的 PR_KT）
 const KT = window.PR_KT;
@@ -419,6 +420,13 @@ export const install = () => {
       allErrors.push(...manualErrors);
 
       // 發票號碼跨 App 重複與同時存檔，由「發票登記」plug-in 在本程式之後檢查並登記（plugins/invoice-registry）
+
+      // 部門選錯造成的擋存檔（多部門主管忘了切換）：在第一條部門相關錯誤後面提示「更換所屬部門」
+      const deptError = [...scopeErrors.filter((e) => /費用所屬人的部內|必須同部門/.test(e)), ...chainErrors, ...accountingErrors][0];
+      if (deptError) {
+        const hint = await OWNER_ORG_SWITCH.switchHint(record);
+        if (hint) allErrors[allErrors.indexOf(deptError)] = `${deptError}\n${hint}`;
+      }
 
       if (allErrors.length > 0) {
         event.error = '儲存失敗';

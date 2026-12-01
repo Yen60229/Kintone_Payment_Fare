@@ -390,7 +390,7 @@ check('submit 原始碼沒有 723 的殘留（借支、分攤、交際費、帶�
 });
 
 // ── 交通費明細規則＋掛帳單位限部內（2026-10-22）整合 ─────────────────────────
-const loadFull = async ({ groups = [], invoiceHits = 0 } = {}) => {
+const loadFull = async ({ groups = [], invoiceHits = 0, switchHint = '' } = {}) => {
   const calls = [];
   const env = createEnv({
     appId: 749,
@@ -410,7 +410,8 @@ const loadFull = async ({ groups = [], invoiceHits = 0 } = {}) => {
     },
   });
   // 這組整合測試用真的費用歸屬部門限制與交通費明細規則；簽核人員、部長、手動簽核人換成「沒載入」的替身
-  stubSubmitDeps(env.context, { real: ['費用歸屬部門限制.js', '交通費明細規則.js'] });
+  stubSubmitDeps(env.context, { real: ['費用歸屬部門限制.js', '交通費明細規則.js', '費用所屬人部門切換.js'] });
+  env.stub('費用所屬人部門切換.js', { OWNER_ORG_SWITCH: { switchHint: () => Promise.resolve(switchHint) } });
   ['payment_request_config.js', 'payment_request_main.js', '費用歸屬部門限制.js', '發票號碼寫入獨立欄位檢查.js', '交通費明細規則.js', 'payment_request_submit.js'].forEach((f) => env.load(f));
   return { env, calls, F: env.window.PR_CONFIG.FIELDS };
 };
@@ -461,6 +462,15 @@ check('整合：部外代碼＋計程車沒理由＋發票沒號碼 → 一個�
   const text = plainText(env.swalCalls[0].html);
   ['請填寫「發票號碼」', '請填寫「理由」', '只能是費用所屬人的部內'].forEach((s) => assert.ok(text.includes(s), `${s}\n${text}`));
   assert.strictEqual(ev.record[F.PAPER_RECEIPT].value, '是', '有計程車，存檔時強制選「是」');
+});
+
+check('整合：部外代碼被擋 → 切換部門提示接在該條錯誤後面', async () => {
+  const { env, F } = await loadFull({ switchHint: '※ 測試切換提示' });
+  const C = F.TRAFFIC_TABLE.COLS;
+  const ev = await submit(env, trafficRecord(F, [{ [C.EXPENSE]: 'AJ30', [C.AMOUNT]: '100' }]));
+  assert.strictEqual(ev.error, '儲存失敗');
+  const text = plainText(env.swalCalls[0].html);
+  assert.ok(text.includes('只能是費用所屬人的部內') && text.includes('測試切換提示'), text);
 });
 
 check('整合：申請人在「費用歸屬不限部門」群組 → 部外代碼也放行', async () => {
