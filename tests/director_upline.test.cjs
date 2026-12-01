@@ -157,12 +157,14 @@ const check = async (label, fn) => {
   console.log('director_upline.test.cjs');
 
   // ── 純函式 ────────────────────────────────────────────────────────────────
-  await check('groupOf：8 筆部長都對得到群組；同部門不同職稱、不在表的部門 → null', () => {
+  await check('groupOf：9 筆部長都對得到群組；同部門不同職稱、不在表的部門 → null', () => {
     assert.strictEqual(D.groupOf('事業本部', '部長'), 'HQ_部長');
     assert.strictEqual(D.groupOf('總務部', '部長'), 'HQ_ACC_課長');
     assert.strictEqual(D.groupOf('物流運輸事業部', '部長'), 'BH_部長');
     assert.strictEqual(D.groupOf('總務部', '課長'), null);
-    assert.strictEqual(D.groupOf('營業戰略部', '部長'), null);
+    assert.strictEqual(D.groupOf('營業戰略部', '部長'), 'HQ_部長');
+    assert.strictEqual(D.groupOf('台中營業部', '部長'), 'BH_部長');
+    assert.strictEqual(D.groupOf('高雄營業部', '部長'), null);
   });
 
   await check('membersExcept：扣掉本人、去重；writeSlots：部長格＝成員，其他 5 格清空，人數 0人／0人；沒人 → 0人／0人', () => {
@@ -228,7 +230,7 @@ const check = async (label, fn) => {
     assert.strictEqual(errs.length, 1);
     assert.ok(errs[0].includes(C.DIRECTOR_UPLINE.SLOT));
     env.groupFail = false;
-    env.groups.HQ_部長 = ['BOSS'];
+    env.groups.BH_部長 = ['BOSS'];
     assert.deepStrictEqual(await D.apply(makeRecord({ orgName: '台中營業部' })), []);
   });
 
@@ -309,13 +311,14 @@ const check = async (label, fn) => {
     assert.deepStrictEqual(counts(), ['0人', '0人']);
   });
 
-  await check('特定部長（營業戰略部長，不在對照表）：清空、0人／0人', async () => {
+  await check('營業戰略部長（在對照表）：部長格＝HQ_部長成員，不查簽核流程主檔、0人／0人', async () => {
     setOwner('OWN', '營業戰略部', '部長');
-    env.master['安全品質推動部長/營業戰略部長/總務部長/事業本部長'] = masterOf(FULL);
+    env.groups.HQ_部長 = ['BOSS'];
     env.live = makeRecord({ orgName: '營業戰略部', slots: FULL, counts: ['3人', '2人'] });
     fire(ORG_EVENT);
     await settle();
-    assert.deepStrictEqual(SLOTS.filter((f) => signers()[f].length), []);
+    assert.strictEqual(approvalCalls().length, 0);
+    assert.deepStrictEqual(signers()['單位部長_支店長'], ['BOSS']);
     assert.deepStrictEqual(counts(), ['0人', '0人']);
   });
 

@@ -421,7 +421,8 @@ check('DIRECTOR_UPLINE（2026-11-16 取代依費用歸屬帶部長）：8 筆部
   assert.deepStrictEqual([...d.CLEAR_FIELDS], ['單位主管1', '單位主管2', '單位主管3', '單位次長', '單位次長1']);
   assert.deepStrictEqual({ ...d.COUNT_FIELDS }, { MANAGER: '部門主管簽核人數', DEPUTY: '部門次長簽核人數' });
   assert.deepStrictEqual(d.RULES.map((r) => [r.org, r.title, r.group]), [
-    ['台中營業部', '部長', 'HQ_部長'],
+    ['台中營業部', '部長', 'BH_部長'],
+    ['營業戰略部', '部長', 'HQ_部長'],
     ['航空貨物部', '部長', 'BH_FF_部長'],
     ['海運貨物部', '部長', 'BH_FF_部長'],
     ['汽車貨運部', '部長', 'BH_LT_部長'],
@@ -436,7 +437,7 @@ check('DIRECTOR_UPLINE（2026-11-16 取代依費用歸屬帶部長）：8 筆部
   d.RULES.forEach((r) => assert.strictEqual(c.directorUplineGroupOf(r.org, r.title), r.group));
   assert.strictEqual(c.directorUplineGroupOf(' 總務部 ', '部長'), 'HQ_ACC_課長', '前後空白不影響');
   assert.strictEqual(c.directorUplineGroupOf('總務部', '次長'), null, '同部門不同職稱 → 不套用');
-  assert.strictEqual(c.directorUplineGroupOf('營業戰略部', '部長'), null, '不在對照表 → 照原本排法');
+  assert.strictEqual(c.directorUplineGroupOf('高雄營業部', '部長'), null, '不在對照表 → 照原本排法');
   assert.strictEqual(c.directorUplineGroupOf('', ''), null);
 });
 

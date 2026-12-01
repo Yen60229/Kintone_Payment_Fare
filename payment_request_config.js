@@ -189,7 +189,8 @@
       SUPER_ADMIN: '24136', // 唯一開發者本人；比 ADMIN_USERS 更窄的權限（僅限「JS 自定義設定」按鈕），刻意不與四人白名單混用
       DIRECTOR_UPLINE_RULES: Object.freeze(
         [
-          { org: '台中營業部', title: '部長', group: 'HQ_部長' },
+          { org: '台中營業部', title: '部長', group: 'BH_部長' },
+          { org: '營業戰略部', title: '部長', group: 'HQ_部長' },
           { org: '航空貨物部', title: '部長', group: 'BH_FF_部長' },
           { org: '海運貨物部', title: '部長', group: 'BH_FF_部長' },
           { org: '汽車貨運部', title: '部長', group: 'BH_LT_部長' },
