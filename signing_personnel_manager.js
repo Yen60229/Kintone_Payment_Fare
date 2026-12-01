@@ -1002,7 +1002,7 @@ const warnNoOrg = (subject) => {
 
 /**
  * 把費用所屬人部門換成指定單位，跑和「改費用所屬人後帶入部門」相同的後續：公司名稱重算、簽核人員與會計單位重排。
- * 給「更換所屬部門」按鈕（費用所屬人部門切換.js）用；同時作廢還在查詢中的改費用所屬人結果，避免被蓋回去。
+ * 給「更換費用所屬人部門」按鈕（費用所屬人部門切換.js）用；同時作廢還在查詢中的改費用所屬人結果，避免被蓋回去。
  * @param {{ code: string, name: string }} org
  */
 const applyOwnerOrg = async (org) => {
@@ -1015,7 +1015,7 @@ const applyOwnerOrg = async (org) => {
   handleExpenseOwnerOrgChange({ record: KT.record().get().record });
 };
 
-// 申請人部門（申請人部門帶入.js）、更換所屬部門按鈕（費用所屬人部門切換.js）共用同一套查單位與選單位視窗
+// 申請人部門（申請人部門帶入.js）、更換費用所屬人部門按鈕（費用所屬人部門切換.js）共用同一套查單位與選單位視窗
 export const ORG_PICKER = Object.freeze({ fetchUserOrgs, pickOrg, warnNoOrg, fetchPrimaryOrgId, primaryOrgOf, applyOwnerOrg });
 
 /**

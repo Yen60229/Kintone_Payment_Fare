@@ -268,7 +268,7 @@
 .pr-org-picker__option.is-current { border-color: #3498db; background: #eaf4fc; font-weight: bold; }
 .pr-org-picker__title { white-space: pre-line; }
 
-/* 「更換所屬部門」按鈕（費用所屬人部門切換.js，空白欄位 Change_Dep） */
+/* 「更換費用所屬人部門」按鈕（費用所屬人部門切換.js，空白欄位 Change_Dep） */
 .pr-change-dep__btn {
   display: inline-flex;
   align-items: center;
@@ -286,6 +286,7 @@
 }
 .pr-change-dep__btn::before { content: '⇄'; font-size: 18px; line-height: 1; }
 .pr-change-dep__btn:hover { background: #175a93; border-color: #175a93; }
+.pr-change-dep__btn:disabled { opacity: 0.6; cursor: wait; }
 .pr-org-picker__cancel {
   padding: 8px 14px;
   margin-top: 4px;

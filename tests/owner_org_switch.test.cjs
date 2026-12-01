@@ -1,6 +1,6 @@
 'use strict';
 
-// 測試：費用所屬人部門切換.js（空白欄位 Change_Dep 的「更換所屬部門」按鈕）
+// 測試：費用所屬人部門切換.js（空白欄位 Change_Dep 的「更換費用所屬人部門」按鈕）
 //   create／edit.show 放按鈕（只在新增、可編輯、駁回狀態）；點了查費用所屬人的單位 → 視窗標出目前部門 → 選了就換，
 //   換完公司名稱、簽核人員、會計單位照改費用所屬人帶部門的既有邏輯重跑（ORG_PICKER.applyOwnerOrg）。
 // 單獨執行：node tests/owner_org_switch.test.cjs
@@ -57,33 +57,70 @@ const setup = ({ orgs = {}, pick } = {}) => {
     env.currentRecord = plain(r);
     return r;
   };
-  const show = (type, r) => mine.filter((h) => h.types.includes(type)).forEach((h) => h.handler({ type, record: r }));
+  // 按鈕要等查完所屬單位才放上去，show 之後要 await
+  const show = async (type, r) => {
+    mine.filter((h) => h.types.includes(type)).forEach((h) => h.handler({ type, record: r }));
+    await flush();
+  };
   const button = () => env.spaces[C.SPACES.CHANGE_DEP].children[0];
-  return { env, calls, dialogs, mine, mod, C, F, record, show, button };
+  const count = () => env.spaces[C.SPACES.CHANGE_DEP].children.length;
+  const orgCalls = () => calls.filter((c) => c.url === '/v1/user/organizations.json');
+  return { env, calls, dialogs, mine, mod, C, F, record, show, button, count, orgCalls };
 };
 
-check('事件註冊：create.show、edit.show；空白欄位 ID 是 Change_Dep', () => {
-  const { mine, C } = setup();
-  assert.deepStrictEqual(mine.flatMap((h) => h.types).sort(), ['app.record.create.show', 'app.record.edit.show']);
+check('事件註冊：create／edit 的 show 與改費用所屬人；空白欄位 ID 是 Change_Dep', () => {
+  const { mine, C, F } = setup();
+  assert.deepStrictEqual(
+    mine.flatMap((h) => h.types).sort(),
+    ['app.record.create.show', 'app.record.edit.show', `app.record.create.change.${F.EXPENSE_OWNER}`, `app.record.edit.change.${F.EXPENSE_OWNER}`].sort(),
+  );
   assert.strictEqual(C.SPACES.CHANGE_DEP, 'Change_Dep');
 });
 
-check('新增、可編輯、駁回狀態放按鈕；其他狀態不放', () => {
-  const { show, record, env, C, button } = setup();
-  show('app.record.create.show', record());
-  assert.strictEqual(button().textContent, '更換所屬部門');
+check('多部門：新增、可編輯、駁回狀態放按鈕；其他狀態不放', async () => {
+  const { show, record, C, button, count } = setup({ orgs: { u1: [ORG_A, ORG_B] } });
+  await show('app.record.create.show', record());
+  assert.strictEqual(button().textContent, '更換費用所屬人部門');
   assert.strictEqual(button().className, 'pr-change-dep__btn');
-  show('app.record.edit.show', record({ status: C.DIRECTOR_UPLINE.EDITABLE_STATUSES[0] }));
-  assert.strictEqual(env.spaces[C.SPACES.CHANGE_DEP].children.length, 1);
-  show('app.record.edit.show', record({ status: `主管${C.DIRECTOR_UPLINE.REJECT_SUFFIX}` }));
-  assert.strictEqual(env.spaces[C.SPACES.CHANGE_DEP].children.length, 1);
-  show('app.record.edit.show', record({ status: '會計審核中' }));
-  assert.strictEqual(env.spaces[C.SPACES.CHANGE_DEP].children.length, 0);
+  await show('app.record.edit.show', record({ status: C.DIRECTOR_UPLINE.EDITABLE_STATUSES[0] }));
+  assert.strictEqual(count(), 1);
+  await show('app.record.edit.show', record({ status: `主管${C.DIRECTOR_UPLINE.REJECT_SUFFIX}` }));
+  assert.strictEqual(count(), 1);
+  await show('app.record.edit.show', record({ status: '會計審核中' }));
+  assert.strictEqual(count(), 0);
+});
+
+check('單一部門、沒選費用所屬人 → 不放按鈕；改費用所屬人重新判斷', async () => {
+  const { show, record, count, F } = setup({ orgs: { u1: [ORG_A], u2: [ORG_A, ORG_B] } });
+  await show('app.record.create.show', record());
+  assert.strictEqual(count(), 0);
+  await show('app.record.create.show', record({ owner: null }));
+  assert.strictEqual(count(), 0);
+  await show(`app.record.create.change.${F.EXPENSE_OWNER}`, record({ owner: 'u2' }));
+  assert.strictEqual(count(), 1);
+  await show(`app.record.create.change.${F.EXPENSE_OWNER}`, record({ owner: 'u1' }));
+  assert.strictEqual(count(), 0);
+});
+
+check('所屬單位每人只查一次；連點只開一個視窗', async () => {
+  const { show, record, button, dialogs, orgCalls, mod } = setup({ orgs: { u1: [ORG_A, ORG_B] }, pick: 'cancel' });
+  const r = record();
+  await show('app.record.create.show', r);
+  button().click();
+  button().click();
+  button().click();
+  await flush();
+  assert.strictEqual(dialogs.length, 1);
+  await mod.OWNER_ORG_SWITCH.switchHint(r);
+  button().click();
+  await flush();
+  assert.strictEqual(dialogs.length, 2, '處理完可以再按');
+  assert.strictEqual(orgCalls().length, 1);
 });
 
 check('多個單位：視窗標出目前部門、可取消；選另一個 → 部門換掉並保持鎖住', async () => {
   const { show, record, dialogs, env, F, button } = setup({ orgs: { u1: [ORG_A, ORG_B] }, pick: 1 });
-  show('app.record.create.show', record());
+  await show('app.record.create.show', record());
   button().click();
   await flush();
   assert.strictEqual(dialogs.length, 1);
@@ -98,10 +135,10 @@ check('多個單位：視窗標出目前部門、可取消；選另一個 → �
 
 check('換部門後跑既有邏輯：查新部門的會計對應與費用所屬人職稱', async () => {
   const { show, record, calls, env, button } = setup({ orgs: { u1: [ORG_A, ORG_B] }, pick: 1 });
-  show('app.record.create.show', record());
+  await show('app.record.create.show', record());
   button().click();
   await flush();
-  assert.deepStrictEqual(env.logs.error.filter((m) => m.includes('更換所屬部門')), []);
+  assert.deepStrictEqual(env.logs.error.filter((m) => m.includes('更換費用所屬人部門')), []);
   const appIds = calls.map((c) => c.params?.app).filter(Boolean);
   assert.ok(appIds.includes(env.window.PR_CONFIG.APPS.ACCOUNTING_MAP), '重帶會計單位');
   assert.ok(calls.filter((c) => c.url === '/v1/user/organizations.json').length >= 2, '重排簽核人員會再查職稱');
@@ -110,7 +147,7 @@ check('換部門後跑既有邏輯：查新部門的會計對應與費用所屬�
 check('有設優先組織也能換：按鈕不看優先組織，選非優先的部門照樣寫入', async () => {
   const { show, record, env, F, button } = setup({ orgs: { u1: [ORG_A, ORG_B] }, pick: 1 });
   env.context.kintone.user = { getOrganizations: async () => [{ organization: { id: '1', code: 'A', primary: true } }] };
-  show('app.record.create.show', record());
+  await show('app.record.create.show', record());
   button().click();
   await flush();
   assert.deepStrictEqual(plain(env.currentRecord[F.EXPENSE_OWNER_ORG].value), [{ code: 'B', name: '業務部' }]);
@@ -119,34 +156,18 @@ check('有設優先組織也能換：按鈕不看優先組織，選非優先的�
 check('選目前的部門或按取消 → 不寫回', async () => {
   for (const pick of [0, 'cancel']) {
     const { show, record, env, button } = setup({ orgs: { u1: [ORG_A, ORG_B] }, pick });
-    show('app.record.create.show', record());
+    await show('app.record.create.show', record());
     button().click();
     await flush();
     assert.strictEqual(env.setCalls.length, 0, String(pick));
   }
 });
 
-check('只有一個單位 → 提示不用更換；沒選費用所屬人 → 提示先選', async () => {
-  const one = setup({ orgs: { u1: [ORG_A] } });
-  one.show('app.record.create.show', one.record());
-  one.button().click();
-  await flush();
-  assert.strictEqual(one.dialogs.length, 0);
-  assert.strictEqual(one.env.swalCalls[0].title, '只有一個所屬單位');
-
-  const none = setup();
-  none.show('app.record.create.show', none.record({ owner: null }));
-  none.button().click();
-  await flush();
-  assert.strictEqual(none.env.swalCalls[0].title, '請先選擇費用所屬人');
-  assert.strictEqual(none.calls.length, 0);
-});
-
 check('存檔提示：多個單位＋可編輯狀態才有；單一單位、不可編輯、沒選費用所屬人 → 空字串', async () => {
   const multi = setup({ orgs: { u1: [ORG_A, ORG_B] } });
   const { switchHint } = multi.mod.OWNER_ORG_SWITCH;
   const hint = await switchHint(multi.record());
-  assert.ok(hint.startsWith('※ ') && hint.includes('王部長') && hint.includes('「物流部」') && hint.includes('「更換所屬部門」'), hint);
+  assert.ok(hint.startsWith('※ ') && hint.includes('王部長') && hint.includes('「物流部」') && hint.includes('「更換費用所屬人部門」'), hint);
   assert.strictEqual(await switchHint(multi.record({ status: '會計審核中' })), '');
   assert.strictEqual(await switchHint(multi.record({ owner: null })), '');
   const one = setup({ orgs: { u1: [ORG_A] } });

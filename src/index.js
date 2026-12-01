@@ -44,7 +44,7 @@ import '../使用者主檔快取.js';
 import '../手動簽核人設定.js?install';
 // 申請人部門依申請人帶入：用簽核人員程式提供的 PR_ORG_PICKER，排在它後面
 import '../申請人部門帶入.js?install';
-// 「更換所屬部門」按鈕（空白欄位 Change_Dep）：多部門主管自選費用所屬人部門
+// 「更換費用所屬人部門」按鈕（空白欄位 Change_Dep）：多部門主管自選費用所屬人部門
 import '../費用所屬人部門切換.js?install';
 import '../交通費明細規則.js?install';
 import '../預計付款日.js?install';

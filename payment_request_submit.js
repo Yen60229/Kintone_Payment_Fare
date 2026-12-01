@@ -421,7 +421,7 @@ export const install = () => {
 
       // 發票號碼跨 App 重複與同時存檔，由「發票登記」plug-in 在本程式之後檢查並登記（plugins/invoice-registry）
 
-      // 部門選錯造成的擋存檔（多部門主管忘了切換）：在第一條部門相關錯誤後面提示「更換所屬部門」
+      // 部門選錯造成的擋存檔（多部門主管忘了切換）：在第一條部門相關錯誤後面提示「更換費用所屬人部門」
       const deptError = [...scopeErrors.filter((e) => /費用所屬人的部內|必須同部門/.test(e)), ...chainErrors, ...accountingErrors][0];
       if (deptError) {
         const hint = await OWNER_ORG_SWITCH.switchHint(record);
