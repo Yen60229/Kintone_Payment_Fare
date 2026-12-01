@@ -270,15 +270,22 @@
 
 /* 「更換所屬部門」按鈕（費用所屬人部門切換.js，空白欄位 Change_Dep） */
 .pr-change-dep__btn {
-  padding: 6px 14px;
-  border: 1px solid #3498db;
-  border-radius: 4px;
-  background: #fff;
-  color: #3498db;
-  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 18px;
+  border: 1px solid #1f6fb2;
+  border-radius: 8px;
+  background: #1f6fb2;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
+  transition: background-color 0.15s;
 }
-.pr-change-dep__btn:hover { background: #eaf4fc; }
+.pr-change-dep__btn::before { content: '⇄'; font-size: 18px; line-height: 1; }
+.pr-change-dep__btn:hover { background: #175a93; border-color: #175a93; }
 .pr-org-picker__cancel {
   padding: 8px 14px;
   margin-top: 4px;
