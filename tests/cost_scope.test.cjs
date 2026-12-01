@@ -24,7 +24,8 @@ const ORGS = [
   { code: 'HR', parentCode: null },
 ];
 // 照 661 實際資料：AJ30（總公司）在主檔建了三筆，分屬營業戰略部、安全品質推動部、總務部
-const DEPTS_OF_CODE = { AJ50: ['LOG'], AJ51: ['LOG'], AJ30: ['STR', 'QA', 'GA'], AJ99: ['GA'] };
+// AJ00：主檔建給所有部門都能用（測「申請人與費用所屬人不同部，但費用歸屬兩邊都能用」）
+const DEPTS_OF_CODE = { AJ50: ['LOG'], AJ51: ['LOG'], AJ30: ['STR', 'QA', 'GA'], AJ99: ['GA'], AJ00: ['LOG', 'GA', 'QA', 'STR'] };
 const ORG_NAMES = { LOG: '物流部', GA: '總務部', QA: '安全品質推動部', STR: '營業戰略部' };
 
 /**
@@ -276,12 +277,31 @@ check('validate：申請人與費用所屬人不同部門 → 擋下（沒有填
   assert.ok(errs[0].includes('必須同部門') && errs[0].includes('總務部') && errs[0].includes('物流部'), errs[0]);
 });
 
-check('validate：不同部門＋部外代碼 → 兩條錯誤一起列出，同部門的排前面', async () => {
+check('validate：不同部門＋部外代碼（兩邊都不能用）→ 兩條錯誤一起列出，同部門的排前面', async () => {
   const { S } = setup();
-  const errs = await S.validate(record({ applicantOrg: { code: 'GA-1', name: '總務課' }, codes: ['AJ99'] }));
+  const errs = await S.validate(record({ applicantOrg: { code: 'QA', name: '安全品質推動部' }, codes: ['AJ99'] }));
   assert.strictEqual(errs.length, 2);
   assert.ok(errs[0].includes('必須同部門'), errs[0]);
   assert.ok(errs[1].includes('只能是費用所屬人的部內'), errs[1]);
+});
+
+check('checkSameDept：每一列費用歸屬都設定申請人的部也能用 → 不擋；有一列不行就照擋', () => {
+  const { S } = setup();
+  const p = { applicantOrg: { code: 'GA-1', name: '總務課' }, ownerOrg: { code: 'LOG', name: '物流部' }, applicantDept: 'GA', ownerDept: 'LOG', deptsOfCode: DEPTS_OF_CODE };
+  assert.strictEqual(S.checkSameDept({ ...p, codes: ['aj00', ''] }).length, 0, '不分大小寫、空白列略過');
+  assert.strictEqual(S.checkSameDept({ ...p, codes: ['AJ00', 'AJ50'] }).length, 1, 'AJ50 只屬物流部');
+  assert.strictEqual(S.checkSameDept({ ...p, codes: [] }).length, 1, '沒填費用歸屬照擋');
+  const errs = S.checkSameDept({ ...p, codes: ['AJ50'], orgNames: ORG_NAMES });
+  assert.ok(errs[0].includes('兩個部門都能使用的費用歸屬'), errs[0]);
+});
+
+check('validate：HR（總務部）幫物流部主管請款、填全部門可用的 AJ00 → 通過；填 AJ30（物流部不能用）→ 照擋', async () => {
+  const { S } = setup();
+  const hr = { code: 'GA-1', name: '總務課' };
+  const ok = await S.validate(record({ applicantOrg: hr, codes: ['AJ00'] }));
+  assert.strictEqual(ok.length, 0, ok.join('\n'));
+  const errs = await S.validate(record({ applicantOrg: hr, codes: ['AJ30'] }));
+  assert.ok(errs.some((e) => e.includes('只能是費用所屬人的部內')), errs.join('\n'));
 });
 
 check('validate：排除群組的申請人不檢查同部門', async () => {

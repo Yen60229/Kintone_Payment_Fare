@@ -182,14 +182,21 @@ const checkScope = ({ codes, deptsOfCode, ownerDept, orgNames = {} }) => {
  * @param {string} p.applicantDept 申請部門往上爬到的部
  * @param {string} p.ownerDept 費用所屬人部門往上爬到的部
  * @param {Object<string,string>} [p.orgNames] 組織代碼 → 名稱（訊息用）
+ * @param {string[]} [p.codes] 本單的費用歸屬代碼（主檔裡沒有的給空字串）
+ * @param {Object<string,string[]>} [p.deptsOfCode] 代號（大寫）→ 所屬部門組織代碼陣列
  * @returns {string[]} 錯誤訊息
+ *
+ * 例外（2026-12-01）：本單每一列的費用歸屬，主檔都設定申請人的部也能用（例如 AJ30 在主檔建給所有部門）→ 不擋。
+ *   費用所屬人那一邊由 checkScope 的「只能是費用所屬人的部內」把關，兩邊都能用才算放行。沒填費用歸屬照樣擋。
  */
-const checkSameDept = ({ applicantOrg, ownerOrg, applicantDept, ownerDept, orgNames = {} }) => {
+const checkSameDept = ({ applicantOrg, ownerOrg, applicantDept, ownerDept, orgNames = {}, codes = [], deptsOfCode = {} }) => {
   if (applicantDept === ownerDept) return [];
+  const filled = codes.map((c) => String(c || '').trim().toUpperCase()).filter(Boolean);
+  if (filled.length > 0 && filled.every((c) => (deptsOfCode[c] || []).includes(applicantDept))) return [];
   const nameOf = (code) => orgNames[code] || code;
   const line = (label, org, dept) => `▸${label}：${org.name || org.code}${org.code === dept ? '' : `（屬 ${nameOf(dept)}）`}`;
   return [
-    `申請人與費用所屬人**必須同部門**\n${line('申請部門', applicantOrg, applicantDept)}\n${line('費用所屬人部門', ownerOrg, ownerDept)}\n※ 請改選同部門的費用所屬人`,
+    `申請人與費用所屬人**必須同部門**\n${line('申請部門', applicantOrg, applicantDept)}\n${line('費用所屬人部門', ownerOrg, ownerDept)}\n※ 請改選同部門的費用所屬人，或改填兩個部門都能使用的費用歸屬`,
   ];
 };
 
@@ -239,18 +246,18 @@ const validateScope = async (record) => {
   const ownerDept = resolveDeptOfOrg(ownerOrg.code, parentOf, deptSet);
   const orgNames = { ...(cc.getDeptNames?.() || {}), [ownerOrg.code]: ownerOrg.name };
   const errors = [];
+  // 主檔裡沒有（或不是使用中）的代碼，payment_request_submit 已經會報錯，這裡略過不重複報
+  const known = new Set([...(cc.getValidCodes() || [])].map((c) => String(c).trim().toUpperCase()));
+  const knownCodes = codes.map((c) => (known.has(String(c).trim().toUpperCase()) ? c : ''));
 
   if (applicantOrg?.code) {
     const applicantDept = resolveDeptOfOrg(applicantOrg.code, parentOf, deptSet);
-    errors.push(...checkSameDept({ applicantOrg, ownerOrg, applicantDept, ownerDept, orgNames: { ...orgNames, [applicantOrg.code]: applicantOrg.name } }));
+    errors.push(
+      ...checkSameDept({ applicantOrg, ownerOrg, applicantDept, ownerDept, orgNames: { ...orgNames, [applicantOrg.code]: applicantOrg.name }, codes: knownCodes, deptsOfCode }),
+    );
   }
 
-  if (hasCodes) {
-    // 主檔裡沒有（或不是使用中）的代碼，payment_request_submit 已經會報錯，這裡略過不重複報
-    const known = new Set([...(cc.getValidCodes() || [])].map((c) => String(c).trim().toUpperCase()));
-    const knownCodes = codes.map((c) => (known.has(String(c).trim().toUpperCase()) ? c : ''));
-    errors.push(...checkScope({ codes: knownCodes, deptsOfCode, ownerDept, orgNames }));
-  }
+  if (hasCodes) errors.push(...checkScope({ codes: knownCodes, deptsOfCode, ownerDept, orgNames }));
   return errors;
 };
 
