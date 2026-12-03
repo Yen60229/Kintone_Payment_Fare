@@ -298,6 +298,12 @@
       NAME: 'chinese_name', // SINGLE_LINE_TEXT（必填）：中文姓名
       BP_CODE: 'bp_code', // SINGLE_LINE_TEXT（唯一）：標籤 BP_CODE
       BANK_DETAIL_ID: 'BANK_DETAIL_ID', // SINGLE_LINE_TEXT
+      // 流程管理（2026-12-03）：初始狀態 →「發送建立通知」→ 待設定帳號（承辦人的未處理）→「建立完畢」→ 完成。
+      //   初始狀態有 BP_CODE 時也能直接「建立完畢」；待設定帳號要 BP_CODE、BANK_DETAIL_ID 都有值才能「建立完畢」。
+      STATUS_PENDING: '待設定帳號',
+      STATUS_DONE: '完成',
+      ACTION_NOTIFY: '發送建立通知',
+      ACTION_DONE: '建立完畢',
     }),
     // 交通費明細規則主檔（APPS.TRAFFIC_RULE_MASTER）：一筆記錄＝一個交通工具或一個憑證種類。
     //   名稱要和 749 子表格下拉選項一字不差；只讀「使用中」。讀不到或資料不合法時退回 TRAFFIC_RULES。

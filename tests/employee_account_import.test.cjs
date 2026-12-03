@@ -179,6 +179,54 @@ check('讀主檔依 $id 翻頁、只讀匯入用到的欄位', async () => {
   assert.deepStrictEqual(calls, ['$id > 0 order by $id asc limit 500', '$id > 500 order by $id asc limit 500']);
 });
 
+check('批次建立完畢：初始狀態要 BP_CODE；待設定帳號要 BP_CODE＋BANK_DETAIL_ID；完成的不算；狀態欄用型別找', () => {
+  const rec = (id, status, bp, bank) => ({
+    $id: { value: String(id) },
+    ステータス: { type: 'STATUS', value: status },
+    [EA.CODE]: { value: `0010${id}` },
+    [EA.NAME]: { value: `員${id}` },
+    [EA.BP_CODE]: { value: bp },
+    [EA.BANK_DETAIL_ID]: { value: bank },
+  });
+  const records = [
+    rec(1, '未處理', 'BP1', ''), // 初始＋BP → 可
+    rec(2, '未處理', ' ', ''), // 初始沒 BP → 不可
+    rec(3, '待設定帳號', 'BP3', 'B3'), // 可
+    rec(4, '待設定帳號', 'BP4', ''), // 缺 BANK → 不可
+    rec(5, '完成', 'BP5', 'B5'), // 已完成 → 不算
+  ];
+  assert.strictEqual(JSON.stringify(I.findDoneTargets(records).map((t) => [t.id, t.status])), JSON.stringify([['1', '未處理'], ['3', '待設定帳號']]));
+  assert.strictEqual(EA.ACTION_DONE, '建立完畢');
+  assert.strictEqual(EA.ACTION_NOTIFY, '發送建立通知');
+});
+
+check('批次建立完畢：每 100 筆一批 PUT records/status；一批失敗改一筆一筆、列出失敗原因', async () => {
+  const targets = Array.from({ length: 102 }, (_, i) => ({ id: String(i + 1), code: `x${i + 1}`, name: 'n' }));
+  const calls = [];
+  const res = await I.runMarkDone(targets, ACCOUNT_APP, async (path, method, params) => {
+    calls.push([path, method, params.records.length]);
+    if (params.records.length > 1 && params.records[0].id === '101') throw new Error('批次失敗');
+    if (params.records.length === 1 && params.records[0].id === '102') throw new Error('不是執行者');
+    assert.strictEqual(params.records[0].action, '建立完畢');
+    return {};
+  });
+  assert.deepStrictEqual(calls, [
+    ['/k/v1/records/status', 'PUT', 100],
+    ['/k/v1/records/status', 'PUT', 2],
+    ['/k/v1/records/status', 'PUT', 1],
+    ['/k/v1/records/status', 'PUT', 1],
+  ]);
+  assert.strictEqual(res.done, 101);
+  assert.strictEqual(JSON.stringify(res.failed.map((f) => [f.target.id, f.message])), JSON.stringify([['102', '不是執行者']]));
+  const text = I.markDoneText(res);
+  assert.ok(text.includes('完成 101 筆') && text.includes('x102 n：不是執行者'));
+});
+
+check('預覽 HTML：有「寫入後執行建立完畢」勾選框（預設勾）', () => {
+  const html = I.buildPreviewHtml([]);
+  assert.ok(/class="pr-imp-proceed" checked/.test(html) && html.includes('建立完畢'));
+});
+
 check('列表頁有註冊 index.show（掛匯入按鈕）', () => {
   assert.ok(env.handlers.some((h) => h.types.includes('app.record.index.show')));
 });

@@ -239,9 +239,17 @@ check('新增員工帳號：關鍵字拆預設值、檢查編號 5 碼／姓名�
 check('新增員工帳號：POST 一筆（員工編號＋中文姓名）；沒權限的錯誤訊息另外說明', async () => {
   const calls = [];
   const res = await P.createAccount({ code: ' 00888 ', name: ' 陳新人 ' }, async (...a) => (calls.push(a), { id: '9' }));
+  const app = global.window.PR_CONFIG.APPS.EMPLOYEE_ACCOUNT;
   assert.deepStrictEqual(calls, [
-    ['/k/v1/record', 'POST', { app: global.window.PR_CONFIG.APPS.EMPLOYEE_ACCOUNT, record: { five_digit_num: { value: '00888' }, chinese_name: { value: '陳新人' } } }],
+    ['/k/v1/record', 'POST', { app, record: { five_digit_num: { value: '00888' }, chinese_name: { value: '陳新人' } } }],
+    ['/k/v1/record/status', 'PUT', { app, id: '9', action: '發送建立通知' }],
   ]);
+  // 推進失敗不擋新增（記錄已建好）
+  const res2 = await P.createAccount({ code: '00887', name: '王' }, async (path) => {
+    if (path === '/k/v1/record/status') throw new Error('沒有執行權');
+    return { id: '10' };
+  });
+  assert.strictEqual(res2.payee, '00887 王');
   assert.deepStrictEqual(res, { code: '00888', name: '陳新人', payee: '00888 陳新人' });
   assert.ok(P.createErrorText({ code: 'CB_NO02' }).includes('權限'));
   assert.strictEqual(P.createErrorText({ message: '重複' }), '新增失敗：重複');
@@ -253,7 +261,10 @@ check('主檔 API：有狀態驅動動作外掛就借 NXSdaApi（第 4 個參數
   global.window.NXSdaApi = { call: async (...a) => (calls.push(a), { id: '9' }) };
   try {
     await P.createAccount({ code: '00999', name: '林' });
-    assert.deepStrictEqual(calls, [['/k/v1/record', 'POST', { app: appId, record: { five_digit_num: { value: '00999' }, chinese_name: { value: '林' } } }, appId]]);
+    assert.deepStrictEqual(calls, [
+      ['/k/v1/record', 'POST', { app: appId, record: { five_digit_num: { value: '00999' }, chinese_name: { value: '林' } } }, appId],
+      ['/k/v1/record/status', 'PUT', { app: appId, id: '9', action: '發送建立通知' }, appId],
+    ]);
     global.window.NXSdaApi = {
       call: async () => {
         throw new Error('API /k/v1/record 403: {"code":"CB_NO02","id":"x","message":"沒有權限"}');
@@ -331,15 +342,14 @@ check('選擇員工：查不到 → 新增員工帳號表單（帶入關鍵字�
   assert.ok(listEl.innerHTML.includes('value="00888"') && listEl.innerHTML.includes('value="陳新人"'), '表單帶入關鍵字');
   click('.pr-emp-create-submit');
   await new Promise((r) => setImmediate(r));
-  assert.strictEqual(posts.length, 1);
-  assert.strictEqual(posts[0][1], 'POST');
+  assert.deepStrictEqual(posts.map((p) => p[1]), ['POST', 'PUT'], '新增後執行「發送建立通知」');
   assert.strictEqual(currentRecord[F.PAYEE].value, '00888 陳新人');
   assert.strictEqual(closed.length, 1);
   assert.ok(fired[1].text.includes('通知承辦人'));
   // 再新增同一個編號：已在名單裡 → 擋下不打 API
   click('.pr-emp-create-submit');
   await new Promise((r) => setImmediate(r));
-  assert.strictEqual(posts.length, 1);
+  assert.strictEqual(posts.length, 2, "沒有再打 API");
   assert.ok(fields['.pr-emp-create-error'].textContent.includes('已存在'));
   delete global.Swal;
 });

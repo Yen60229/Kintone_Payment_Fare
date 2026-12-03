@@ -1221,48 +1221,110 @@ body.pr-hide-paper-na .control-value-gaia:has(input[value="不適用"]) { width:
 .pr-tcol-w-320 { width: 320px !important; min-width: 320px !important; }
 
 /* ── 員工匯款帳號主檔：Excel 匯入（員工帳號匯入.js，上傳到員工匯款帳號主檔）──────────── */
+/* ── 員工匯款帳號主檔（754）列表頁：匯入 Excel／批次建立完畢 ─────────────────────────
+ *   外觀參考 design-hu.com：暖白底、深墨色字、橘色主按鈕（深色字）、淡橘強調、米色細框，
+ *   按鈕與標籤是「左上角尖、其他三角全圓」的膠囊，卡片／視窗是「左上 6px、其他 28px」。只套在 .pr-ea-theme 與 .pr-imp-* 底下。 */
 .pr-imp-btn {
-  padding: 6px 14px;
-  margin: 0 6px;
-  border: 1px solid #1e88e5;
-  border-radius: 6px;
-  background: #fff;
-  color: #1e88e5;
+  padding: 8px 18px;
+  margin: 0 4px;
+  border: 0;
+  border-radius: 4px 999px 999px;
+  background: #e87722;
+  color: #1b1917;
+  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background-color 0.15s, transform 0.15s;
+}
+.pr-imp-btn:hover { background: #d66a18; transform: translateY(-1px); }
+.pr-imp-btn:focus-visible { outline: 2px solid #1b1917; outline-offset: 2px; }
+.pr-imp-btn--tint { background: #f6d3b4; }
+.pr-imp-btn--tint:hover { background: #f1c49c; }
+.pr-imp-file { display: none; }
+
+/* 視窗（SweetAlert2，popup 掛 .pr-ea-theme） */
+.swal2-popup.pr-ea-theme {
+  background: #f9f9f8;
+  color: #1b1917;
+  border-radius: 6px 28px 28px;
+  padding: 28px 28px 24px;
+  font-family: 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+}
+.pr-ea-theme .swal2-title { color: #1b1917; font-weight: 900; letter-spacing: -0.02em; font-size: 24px; }
+.pr-ea-theme .swal2-html-container { color: #3f3b36; }
+.pr-ea-theme .swal2-actions { gap: 10px; }
+.pr-ea-theme .swal2-styled { margin: 0; box-shadow: none !important; border-radius: 4px 999px 999px; padding: 10px 24px; font-weight: 700; font-size: 15px; }
+.pr-ea-theme .swal2-styled.swal2-confirm { background: #e87722; color: #1b1917; }
+.pr-ea-theme .swal2-styled.swal2-confirm:hover { background: #d66a18; }
+.pr-ea-theme .swal2-styled.swal2-cancel { background: transparent; color: #1b1917; border: 1px solid #1b1917; }
+.pr-ea-theme .swal2-styled.swal2-cancel:hover { background: #efeeeb; }
+.pr-ea-theme .swal2-validation-message { background: #fbe7d3; color: #1b1917; border-radius: 6px 22px 22px; white-space: pre-line; }
+.pr-ea-theme .swal2-loader { border-color: #e87722 transparent #e87722 transparent; }
+.pr-ea-theme .swal2-icon.swal2-question { border-color: #f6d3b4; color: #e87722; }
+
+.pr-imp-popup { width: min(1100px, 96vw) !important; }
+.pr-imp-popup .swal2-html-container { text-align: left !important; margin: 12px 0 0 !important; }
+.pr-imp-summary { font-weight: 900; font-size: 16px; margin: 4px 2px 6px; color: #1b1917; }
+.pr-imp-hint { color: #6f6960; font-size: 13px; margin: 4px 2px 10px; line-height: 1.6; }
+.pr-imp-proceed-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 2px 12px;
+  padding: 8px 16px;
+  border-radius: 4px 999px 999px;
+  background: #fbe7d3;
+  color: #1b1917;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
 }
-.pr-imp-btn:hover { background: #e3f2fd; }
-.pr-imp-file { display: none; }
-.pr-imp-popup { width: min(1100px, 96vw) !important; }
-.pr-imp-popup .swal2-html-container { text-align: left !important; margin: 8px 0 0 !important; }
-.pr-imp-summary { font-weight: 700; margin: 4px 2px; }
-.pr-imp-hint { color: #666; font-size: 13px; margin: 4px 2px 8px; line-height: 1.5; }
-.pr-imp-table-wrap { max-height: 60vh; overflow: auto; border: 1px solid #ddd; border-radius: 6px; }
+.pr-imp-proceed { width: 16px; height: 16px; accent-color: #e87722; cursor: pointer; }
+.pr-imp-done-list {
+  text-align: left;
+  max-height: 50vh;
+  overflow: auto;
+  margin: 6px 0;
+  padding: 12px 16px 12px 2.2em;
+  background: #fff;
+  border: 1px solid #ddd8ce;
+  border-radius: 6px 22px 22px;
+  font-size: 13px;
+  line-height: 1.8;
+}
+.pr-imp-table-wrap { max-height: 60vh; overflow: auto; background: #fff; border: 1px solid #ddd8ce; border-radius: 6px 22px 22px; }
 .pr-imp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .pr-imp-table th {
   position: sticky;
   top: 0;
-  background: #f5f5f5;
-  padding: 6px;
-  border-bottom: 1px solid #ddd;
+  background: #efeeeb;
+  color: #3f3b36;
+  font-weight: 700;
+  padding: 8px 6px;
+  border-bottom: 1px solid #ddd8ce;
   white-space: nowrap;
   z-index: 1;
 }
-.pr-imp-table td { padding: 3px 6px; border-bottom: 1px solid #eee; vertical-align: middle; }
+.pr-imp-table td { padding: 4px 6px; border-bottom: 1px solid #efeeeb; vertical-align: middle; }
 .pr-imp-input {
   width: 100%;
   min-width: 90px;
   box-sizing: border-box;
-  padding: 4px 6px;
-  border: 1px solid #ccc;
-  border-radius: 4px;
+  padding: 5px 8px;
+  border: 1px solid #ddd8ce;
+  border-radius: 4px 12px 12px;
+  background: #fff;
+  color: #1b1917;
   font-size: 13px;
 }
-.pr-imp-include { width: 16px; height: 16px; cursor: pointer; }
+.pr-imp-input:focus { outline: none; border-color: #e87722; box-shadow: 0 0 0 2px #fbe7d3; }
+.pr-imp-include { width: 16px; height: 16px; accent-color: #e87722; cursor: pointer; }
 .pr-imp-status { min-width: 110px; }
 .pr-imp-row[data-kind='add'] .pr-imp-status { color: #2e7d32; font-weight: 700; }
-.pr-imp-row[data-kind='update'] .pr-imp-status { color: #1565c0; font-weight: 700; }
-.pr-imp-row[data-kind='same'] .pr-imp-status { color: #888; }
+.pr-imp-row[data-kind='update'] .pr-imp-status { color: #b85a12; font-weight: 700; }
+.pr-imp-row[data-kind='same'] .pr-imp-status { color: #8a8378; }
 .pr-imp-row[data-kind='skip'] { opacity: 0.5; }
-.pr-imp-row[data-kind='error'] { background: #fff3f3; }
+.pr-imp-row[data-kind='error'] { background: #fff3f0; }
 .pr-imp-row[data-kind='error'] .pr-imp-status { color: #c62828; font-weight: 700; }

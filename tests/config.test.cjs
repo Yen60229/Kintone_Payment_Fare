@@ -507,7 +507,7 @@ check('SIGNING（「所／中心 → 部」補前綴對應）已刪：簽核流�
 // ── REF_FIELDS／EXPECTED_PAY_DATE ───────────────────────────────────────────
 check('REF_FIELDS 有簽核流程、費用歸屬、會計對應、行事曆、交通費明細規則主檔、員工匯款帳號主檔六份；費用歸屬主檔有代碼／中文名稱／使用狀況／所屬部門四個欄位（據點不再讀）', () => {
   assert.deepStrictEqual(Object.keys(c.REF_FIELDS).sort(), ['ACCOUNTING_MAP', 'APPROVAL_FLOW', 'COST_CENTER', 'EMPLOYEE_ACCOUNT', 'HOLIDAY_CALENDAR', 'TRAFFIC_RULE_MASTER']);
-  assert.deepStrictEqual({ ...c.REF_FIELDS.EMPLOYEE_ACCOUNT }, { CODE: 'five_digit_num', NAME: 'chinese_name', BP_CODE: 'bp_code', BANK_DETAIL_ID: 'BANK_DETAIL_ID' });
+  assert.deepStrictEqual({ ...c.REF_FIELDS.EMPLOYEE_ACCOUNT }, { CODE: 'five_digit_num', NAME: 'chinese_name', BP_CODE: 'bp_code', BANK_DETAIL_ID: 'BANK_DETAIL_ID', STATUS_PENDING: '待設定帳號', STATUS_DONE: '完成', ACTION_NOTIFY: '發送建立通知', ACTION_DONE: '建立完畢' });
   assert.deepStrictEqual({ ...c.REF_FIELDS.APPROVAL_FLOW }, { FLOW_NAME: '簽核流程名稱', ORG: '簽核所屬單位', IN_USE: '使用狀況', IN_USE_VALUE: '使用中' });
   assert.deepStrictEqual({ ...c.REF_FIELDS.COST_CENTER }, { CODE: 'CostCenter', NAME: '中文名稱', IN_USE: '使用狀況', DEPT: '所屬部門', DIRECTOR_GROUP: '部門部長', MAIN_DEPT: '主要管理部門', MAIN_DEPT_ON: '是', BUSINESS_AREA: 'BusinessArea' });
   assert.deepStrictEqual(

@@ -243,10 +243,18 @@ const fetchAccounts = async (api = defaultApi) => {
 /** 在主檔新增一筆（員工編號＋中文姓名），回傳 { code, name, payee }；已讀過名單就併進去（選人視窗馬上查得到） */
 const createAccount = async ({ code, name }, api = defaultApi) => {
   const account = { code: text(code), name: text(name) };
-  await api('/k/v1/record', 'POST', {
-    app: window.PR_CONFIG.APPS.EMPLOYEE_ACCOUNT,
+  const app = window.PR_CONFIG.APPS.EMPLOYEE_ACCOUNT;
+  const resp = await api('/k/v1/record', 'POST', {
+    app,
     record: { [EA.CODE]: { value: account.code }, [EA.NAME]: { value: account.name } },
   });
+  // 只建記錄的話只有建立人看得到；執行「發送建立通知」推到「待設定帳號」，承辦人的未處理才會出現（2026-12-03）。
+  //   記錄已經建好，推進失敗不擋（承辦人仍會收到 kintone 的新增記錄通知），只記在 Console。
+  try {
+    await api('/k/v1/record/status', 'PUT', { app, id: resp?.id, action: EA.ACTION_NOTIFY });
+  } catch (err) {
+    console.error('[受款人填寫設定] 員工帳號已新增，但執行「發送建立通知」失敗:', err);
+  }
   const created = { ...account, payee: toPayeeText(account) };
   if (accountsPromise) {
     await accountsPromise

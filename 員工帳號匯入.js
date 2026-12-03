@@ -16,6 +16,10 @@
   //   - 錯誤（擋下匯入，可修正或取消勾選）：員工編號不是 5 碼數字、新增時中文姓名空白、檔案內員工編號重複、
   //     BP_CODE 檔案內重複或已屬於別的員工。
   //   - 每 100 筆一批寫入（新增 POST、更新 PUT 用員工編號當 updateKey）。新增記錄會照 App 的記錄通知設定發通知。
+  //   - 預覽視窗勾「寫入後執行建立完畢」（預設勾）：寫完再跑一次「三」；不勾＝單純寫入、狀態不動。
+  // 三、列表頁「✅ 批次建立完畢」（2026-12-03）：讀全部記錄，找出還沒「完成」、且符合流程條件的記錄，確認後批次執行「建立完畢」：
+  //   初始狀態（還沒發送建立通知）→ BP_CODE 有值；待設定帳號 → BP_CODE、BANK_DETAIL_ID 都有值。
+  //   每 100 筆一批（PUT records/status）；一批失敗就改一筆一筆，失敗的列出原因（常見：登入者不是「待設定帳號」的執行者）。
   // 事件走 PR_KT.on。
   // =============================================================================
 
@@ -41,6 +45,9 @@
     { key: 'bank', field: EA.BANK_DETAIL_ID, title: 'BANK_DETAIL_ID', labels: ['BANK_DETAIL_ID', 'BANK DETAIL ID'] },
   ]);
 
+  const DONE_BUTTON_ID = 'pr-imp-done-button';
+  // 754 列表頁所有視窗共用的外觀（暖白底、橘色主按鈕、單角尖的膠囊圓角），樣式在 payment_request.css 的 .pr-ea-theme
+  const THEME = 'pr-ea-theme';
   const KIND_TEXT = Object.freeze({ add: '新增', update: '更新', same: '不變', error: '錯誤', skip: '不匯入' });
 
   // ── 去頭尾空白 ───────────────────────────────────────────────────────────
@@ -254,6 +261,82 @@
     return all;
   };
 
+  // ── 批次「建立完畢」────────────────────────────────────────────────────────
+
+  /** 記錄的流程狀態（STATUS 型別欄位，欄位代碼依語系不同，用型別找） */
+  const statusOf = (record) => {
+    const field = Object.values(record || {}).find((f) => f?.type === 'STATUS');
+    return clean(field?.value);
+  };
+
+  /** 這筆能不能執行「建立完畢」：完成的不算；待設定帳號要 BP_CODE＋BANK_DETAIL_ID；其他（初始狀態）要 BP_CODE */
+  const canMarkDone = (record) => {
+    const status = statusOf(record);
+    if (status === EA.STATUS_DONE) return false;
+    const hasBp = clean(record?.[EA.BP_CODE]?.value) !== '';
+    if (status === EA.STATUS_PENDING) return hasBp && clean(record?.[EA.BANK_DETAIL_ID]?.value) !== '';
+    return hasBp;
+  };
+
+  /** 全部記錄 → 要執行「建立完畢」的 [{ id, code, name, status }] */
+  const findDoneTargets = (records) =>
+    (records || []).filter(canMarkDone).map((r) => ({
+      id: String(r.$id?.value ?? ''),
+      code: clean(r[EA.CODE]?.value),
+      name: clean(r[EA.NAME]?.value),
+      status: statusOf(r),
+    }));
+
+  /** 讀全部記錄（含流程狀態，不指定欄位） */
+  const fetchAllWithStatus = async (appId, api) => {
+    const all = [];
+    let lastId = 0;
+    for (;;) {
+      const resp = await api('/k/v1/records', 'GET', { app: appId, query: `$id > ${lastId} order by $id asc limit ${READ_PAGE}` });
+      const records = resp?.records || [];
+      all.push(...records);
+      if (records.length < READ_PAGE) break;
+      lastId = Number(records[records.length - 1].$id.value);
+    }
+    return all;
+  };
+
+  /**
+   * 批次執行「建立完畢」：每 100 筆一批；一批失敗就改一筆一筆。回傳 { done, failed: [{ target, message }] }。
+   * @param {Function} api (path, method, params) => Promise
+   */
+  const runMarkDone = async (targets, appId, api) => {
+    const result = { done: 0, failed: [] };
+    const body = (list) => ({ app: appId, records: list.map((t) => ({ id: t.id, action: EA.ACTION_DONE })) });
+    for (const part of chunk(targets, WRITE_CHUNK)) {
+      try {
+        await api('/k/v1/records/status', 'PUT', body(part));
+        result.done += part.length;
+      } catch (batchErr) {
+        for (const t of part) {
+          try {
+            await api('/k/v1/records/status', 'PUT', body([t]));
+            result.done += 1;
+          } catch (err) {
+            result.failed.push({ target: t, message: err?.message || String(err) });
+          }
+        }
+      }
+    }
+    return result;
+  };
+
+  /** 執行結果文字（失敗最多列 10 筆） */
+  const markDoneText = (result) => {
+    const lines = [`「${EA.ACTION_DONE}」完成 ${result.done} 筆`];
+    if (result.failed.length > 0) {
+      lines.push(`失敗 ${result.failed.length} 筆：`);
+      result.failed.slice(0, 10).forEach((f) => lines.push(`${f.target.code} ${f.target.name}：${f.message}`));
+      if (result.failed.length > 10) lines.push(`…另 ${result.failed.length - 10} 筆`);
+    }
+    return lines.join('\n');
+  };
+
   // ── 預覽視窗 ─────────────────────────────────────────────────────────────
 
   const escapeHtml = (value) =>
@@ -291,6 +374,7 @@
     return (
       `<p class="pr-imp-summary">${escapeHtml(summaryText(plan))}</p>` +
       '<p class="pr-imp-hint">每格都可以修改（儲存前會去掉頭尾空白）；不想匯入的列取消勾選。已有的員工只更新有填、且不同的欄位，空白格不會清掉原本的值。</p>' +
+      `<label class="pr-imp-proceed-label"><input type="checkbox" class="pr-imp-proceed" checked> 寫入後，對符合條件的記錄執行「${escapeHtml(EA.ACTION_DONE)}」（不勾＝單純寫入、狀態不動）</label>` +
       `<div class="pr-imp-table-wrap"><table class="pr-imp-table"><thead>${head}</thead><tbody>${body}</tbody></table></div>`
     );
   };
@@ -312,7 +396,7 @@
       alert(text);
       return Promise.resolve();
     }
-    return Swal.fire({ icon, text, width: 'auto', confirmButtonText: '好', customClass: { htmlContainer: 'pr-notice-text' } });
+    return Swal.fire({ icon, text, width: 'auto', confirmButtonText: '好', customClass: { popup: THEME, htmlContainer: 'pr-notice-text' } });
   };
 
   const defaultApi = (path, method, params) => kintone.api(kintone.api.url(path, true), method, params);
@@ -332,7 +416,7 @@
       cancelButtonText: '取消',
       allowOutsideClick: false,
       showLoaderOnConfirm: true,
-      customClass: { popup: 'pr-imp-popup' },
+      customClass: { popup: `pr-imp-popup ${THEME}` },
       didOpen: (popup) => {
         const recompute = () => {
           plan = buildPlan(rows, existing);
@@ -371,13 +455,24 @@
           Swal.showValidationMessage('沒有要新增或更新的資料');
           return false;
         }
+        const proceed = !!Swal.getPopup?.()?.querySelector('.pr-imp-proceed')?.checked;
+        let written;
         try {
-          return await runImport(plan, appId, api);
+          written = await runImport(plan, appId, api);
         } catch (err) {
           console.error('員工帳號匯入：寫入失敗', err);
           const d = err.done || { added: 0, updated: 0 };
           Swal.showValidationMessage(`匯入失敗：${err?.message || '請稍後再試'}（已完成新增 ${d.added} 筆、更新 ${d.updated} 筆）`);
           return false;
+        }
+        if (!proceed) return written;
+        // 資料已寫入，之後失敗只回報、不擋（可再按「批次建立完畢」補跑）
+        try {
+          const targets = findDoneTargets(await fetchAllWithStatus(appId, api));
+          return { ...written, markDone: await runMarkDone(targets, appId, api) };
+        } catch (err) {
+          console.error('員工帳號匯入：執行建立完畢失敗', err);
+          return { ...written, markDone: { done: 0, failed: [], error: err?.message || '請稍後再試' } };
         }
       },
     });
@@ -407,7 +502,7 @@
       await notify(parsed.error, 'warning');
       return;
     }
-    Swal.fire({ title: '讀取主檔資料中…', allowOutsideClick: false, showConfirmButton: false, didOpen: () => Swal.showLoading() });
+    Swal.fire({ title: '讀取主檔資料中…', customClass: { popup: THEME }, allowOutsideClick: false, showConfirmButton: false, didOpen: () => Swal.showLoading() });
     let existing;
     try {
       existing = toExistingMap(await fetchAllAccounts(appId, api));
@@ -418,8 +513,51 @@
     }
     const done = await openPreview(parsed.rows, existing, appId, api);
     if (!done) return;
-    await notify(`匯入完成：新增 ${done.added} 筆、更新 ${done.updated} 筆`, 'success');
+    const lines = [`匯入完成：新增 ${done.added} 筆、更新 ${done.updated} 筆`];
+    if (done.markDone?.error) lines.push(`執行「${EA.ACTION_DONE}」失敗：${done.markDone.error}（可按「批次建立完畢」再試）`);
+    else if (done.markDone) lines.push(markDoneText(done.markDone));
+    const bad = done.markDone && (done.markDone.error || done.markDone.failed.length > 0);
+    await notify(lines.join('\n'), bad ? 'warning' : 'success');
     location.reload();
+  };
+
+  /** 「批次建立完畢」整個流程：讀全部 → 找符合條件的 → 確認 → 執行 → 結果 → 重新整理 */
+  const markDoneFlow = async (api = defaultApi) => {
+    const appId = KT.app().getId();
+    Swal.fire({ title: '讀取主檔資料中…', customClass: { popup: THEME }, allowOutsideClick: false, showConfirmButton: false, didOpen: () => Swal.showLoading() });
+    let targets;
+    try {
+      targets = findDoneTargets(await fetchAllWithStatus(appId, api));
+    } catch (err) {
+      console.error('員工帳號：讀取主檔失敗', err);
+      await notify('讀取主檔資料失敗，請稍後再試', 'error');
+      return;
+    }
+    if (targets.length === 0) {
+      await notify(`沒有可執行「${EA.ACTION_DONE}」的記錄（還沒完成、且 BP_CODE／BANK_DETAIL_ID 已填）`, 'info');
+      return;
+    }
+    const list = targets
+      .slice(0, 30)
+      .map((t) => `<li>${escapeHtml(t.code)} ${escapeHtml(t.name)}（${escapeHtml(t.status || '初始狀態')}）</li>`)
+      .join('');
+    const more = targets.length > 30 ? `<p class="pr-imp-hint">…另 ${targets.length - 30} 筆</p>` : '';
+    const confirm = await Swal.fire({
+      icon: 'question',
+      title: `批次${EA.ACTION_DONE}`,
+      customClass: { popup: THEME },
+      html: `<p class="pr-imp-summary">共 ${targets.length} 筆要執行「${escapeHtml(EA.ACTION_DONE)}」：</p><ul class="pr-imp-done-list">${list}</ul>${more}`,
+      showCancelButton: true,
+      confirmButtonText: '執行',
+      cancelButtonText: '取消',
+      showLoaderOnConfirm: true,
+      allowOutsideClick: false,
+      preConfirm: () => runMarkDone(targets, appId, api),
+    });
+    if (!confirm?.isConfirmed) return;
+    const result = confirm.value;
+    await notify(markDoneText(result), result.failed.length > 0 ? 'warning' : 'success');
+    if (result.done > 0) location.reload();
   };
 
   /** 列表頁的「匯入 Excel」按鈕（已掛過就不重複掛） */
@@ -450,6 +588,19 @@
     });
     space.appendChild(button);
     space.appendChild(input);
+    const doneButton = document.createElement('button');
+    doneButton.id = DONE_BUTTON_ID;
+    doneButton.type = 'button';
+    doneButton.className = 'pr-imp-btn pr-imp-btn--tint';
+    doneButton.textContent = `✅ 批次${EA.ACTION_DONE}`;
+    doneButton.addEventListener('click', () => {
+      if (typeof Swal === 'undefined') {
+        alert('需要 SweetAlert2，請確認本 App 的 JavaScript 有上傳這個函式庫');
+        return;
+      }
+      markDoneFlow();
+    });
+    space.appendChild(doneButton);
   };
 
   // ── 事件 ─────────────────────────────────────────────────────────────────
@@ -474,6 +625,12 @@
     buildWrites,
     runImport,
     fetchAllAccounts,
+    statusOf,
+    canMarkDone,
+    findDoneTargets,
+    fetchAllWithStatus,
+    runMarkDone,
+    markDoneText,
     buildPreviewHtml,
     openPreview,
     COLUMNS,
