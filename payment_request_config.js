@@ -86,8 +86,11 @@
       });
     },
     /**
-     * 分頁讀出符合條件的全部記錄：用「$id > 上一頁最後一筆」往下翻，不用 cursor
-     * （cursor 整個網域同時最多 10 個，月底大家同時開單會建不起來，連帶擋住存檔）。
+     * 分頁讀出符合條件的全部記錄：用「$id > 上一頁最後一筆」往下翻，不用 cursor。
+     * cursor 的好處是能一次取完超過 1 萬筆（offset 上限 10,000）且可自訂排序，適合匯出、批次；
+     * 但整個 kintone 網域（全公司、所有 App）同時最多只能開 10 個，用完會報「已達可建立游標的上限」。
+     * 這裡每次開畫面／存檔都會讀，月底大家同時開單會建不起來、連帶擋住存檔，所以改用 $id 翻頁
+     * （不佔額度；代價是只能照 $id 排序，資料量也不到需要 cursor 的程度）。
      * @param {{ app: number, fields?: string[], query?: string, pageSize?: number, maxPages?: number }} p
      *   query 只放條件，不要加 order by／limit；fields 會自動補 $id（翻頁要用）
      * @returns {Promise<Object[]>}

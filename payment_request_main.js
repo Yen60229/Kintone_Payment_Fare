@@ -266,7 +266,7 @@ const loadCostCenterMaps = () => {
 
   _costCenterLoadPromise = (async () => {
     const CC = C.REF_FIELDS.COST_CENTER;
-    // 分頁查詢，不用 cursor（每次開畫面都要讀；cursor 整個網域同時最多 10 個，尖峰時會建不起來）
+    // 分頁查詢，不用 cursor（每次開畫面都要讀；cursor 全網域同時最多 10 個、全公司共用，尖峰時會建不起來；詳見 PR_KT.fetchAllRecords）
     const records = await KT.fetchAllRecords({
       app: COST_CENTER_APP_ID,
       fields: [CC.CODE, CC.NAME, CC.DEPT],

@@ -196,14 +196,31 @@ check('表頭沒有類型、借支、供應商代號、統一編號、支付條�
 
 // ── 檔名 ───────────────────────────────────────────────────────────────────
 
-check('檔名：交通費請款單{ID}_{NX|聯海}({受款人}).pdf；ＮＸ 開頭算 NX，其餘聯海', () => {
-  assert.strictEqual(B.generatePDFFileName({ [F.COMPANY_NAME]: { value: 'ＮＸ臺灣國際物流' }, [F.PAYEE]: { value: '24145 陳大文' } }, 15), '交通費請款單15_NX(24145 陳大文).pdf');
-  assert.strictEqual(B.generatePDFFileName({ [F.COMPANY_NAME]: { value: '聯海通運' }, [F.PAYEE]: { value: '24145 陳大文' } }, 16), '交通費請款單16_聯海(24145 陳大文).pdf');
+check('檔名（同請購庶務）：交通費{ID}_{NX|聯海}({受款人})_${總金額}.pdf；ＮＸ 開頭算 NX，其餘聯海', () => {
+  assert.strictEqual(B.generatePDFFileName({ [F.COMPANY_NAME]: { value: 'ＮＸ臺灣國際物流' }, [F.PAYEE]: { value: '24145 陳大文' }, [F.TOTAL_AMOUNT]: { value: '2450' } }, 15), '交通費15_NX(24145 陳大文)_$2,450.pdf');
+  assert.strictEqual(B.generatePDFFileName({ [F.COMPANY_NAME]: { value: '聯海通運' }, [F.PAYEE]: { value: '24145 陳大文' }, [F.TOTAL_AMOUNT]: { value: '320' } }, 16), '交通費16_聯海(24145 陳大文)_$320.pdf');
+});
+
+check('檔名：沒有總金額（空白／非數字）就不加金額結尾', () => {
+  assert.strictEqual(B.generatePDFFileName({ [F.COMPANY_NAME]: { value: '聯海通運' }, [F.PAYEE]: { value: 'A' }, [F.TOTAL_AMOUNT]: { value: '' } }, 2), '交通費2_聯海(A).pdf');
+  assert.strictEqual(B.generatePDFFileName({ [F.COMPANY_NAME]: { value: '聯海通運' }, [F.PAYEE]: { value: 'A' } }, 3), '交通費3_聯海(A).pdf');
+  assert.strictEqual(B.generatePDFFileName({ [F.COMPANY_NAME]: { value: '聯海通運' }, [F.PAYEE]: { value: 'A' }, [F.TOTAL_AMOUNT]: { value: 'abc' } }, 4), '交通費4_聯海(A).pdf');
 });
 
 check('檔名：受款人夾 Tab／換行與 Windows 不允許的字元會被換掉', () => {
   const name = B.generatePDFFileName({ [F.COMPANY_NAME]: { value: '聯海通運' }, [F.PAYEE]: { value: '24145\t陳:大/文\n' } }, 1);
-  assert.strictEqual(name, '交通費請款單1_聯海(24145 陳_大_文).pdf');
+  assert.strictEqual(name, '交通費1_聯海(24145 陳_大_文).pdf');
+});
+
+check('批次列印：兩種輸出方式都存在；一筆一個用 ZIP、合併用 PDF；詳細頁按鈕與逐筆模式共用 generateRecordPDF＋generatePDFFileName', () => {
+  assert.deepStrictEqual({ ...B.PRINT_MODE }, { MERGED: 'merged', SEPARATE: 'separate' });
+  const sep = pdfSrc.slice(pdfSrc.indexOf('async function printSeparateZip'), pdfSrc.indexOf('async function printMergedPdf'));
+  assert.ok(/generateRecordPDF\(record, recordId\)/.test(sep) && /zip\.file\(generatePDFFileName\(record, recordId\)/.test(sep), '逐筆：每筆一個 PDF、檔名同詳細頁');
+  assert.ok(/批次列印_\$\{formatDateTime\(new Date\(\)\)\}\.zip/.test(sep), '逐筆：ZIP 檔名');
+  const mrg = pdfSrc.slice(pdfSrc.indexOf('async function printMergedPdf'), pdfSrc.indexOf('const generatePDFFileName'));
+  assert.ok(/批次列印_\$\{formatDateTime\(new Date\(\)\)\}\.pdf/.test(mrg), '合併：PDF 檔名');
+  const detail = pdfSrc.slice(pdfSrc.indexOf("'app.record.detail.show'"));
+  assert.ok(/generateRecordPDF\(record, recordId\)[\s\S]*generatePDFFileName\(record, recordId\)/.test(detail), '詳細頁：同一套內容與檔名');
 });
 
 // ── 原始碼 ─────────────────────────────────────────────────────────────────
@@ -271,6 +288,19 @@ const fakeDoc = () => {
 };
 
 (async () => {
+  // ── 批次列印確認視窗：確定＝合併、拒絕鈕＝逐筆、取消＝null ──
+  const fireAnswers = [{ isConfirmed: true }, { isDenied: true }, { isDismissed: true }];
+  const fireOpts = [];
+  global.Swal = { fire: async (o) => { fireOpts.push(o); return fireAnswers.shift(); } };
+  assert.strictEqual(await B.askPrintMode(3), 'merged');
+  assert.strictEqual(await B.askPrintMode(3), 'separate');
+  assert.strictEqual(await B.askPrintMode(3), null);
+  assert.ok(fireOpts[0].showDenyButton && /一筆一個/.test(fireOpts[0].denyButtonText) && /合成一個/.test(fireOpts[0].confirmButtonText));
+  assert.ok(/3 筆/.test(fireOpts[0].text));
+  delete global.Swal;
+  passed += 1;
+  console.log('  ok - 批次列印確認視窗：全部合成一個 PDF／一筆一個 PDF（ZIP）／取消');
+
   const origError = console.error;
   console.error = () => {};
   const doc = fakeDoc();

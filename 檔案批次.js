@@ -944,6 +944,28 @@ async function askConfirm(text) {
 }
 
 // ======================== 批次列印 PDF（PDFLib 版）========================
+/** 批次列印的輸出方式：PRINT_MODE.MERGED＝全部合成一個 PDF；PRINT_MODE.SEPARATE＝一筆一個 PDF（含附件）打包 ZIP（同請購庶務） */
+const PRINT_MODE = Object.freeze({ MERGED: 'merged', SEPARATE: 'separate' });
+
+/** 確認視窗：選輸出方式；取消回傳 null */
+async function askPrintMode(count) {
+  if (typeof Swal === 'undefined') return confirm(`確定要批次列印 ${count} 筆記錄嗎？`) ? PRINT_MODE.MERGED : null;
+  const result = await Swal.fire({
+    icon: 'question',
+    text: `確定要批次列印 ${count} 筆記錄嗎？請選擇輸出方式：`,
+    width: 'auto',
+    showDenyButton: true,
+    showCancelButton: true,
+    confirmButtonText: '全部合成一個 PDF',
+    denyButtonText: '一筆一個 PDF（ZIP）',
+    cancelButtonText: '取消',
+    customClass: { htmlContainer: 'pr-notice-text' },
+  });
+  if (result.isConfirmed) return PRINT_MODE.MERGED;
+  if (result.isDenied) return PRINT_MODE.SEPARATE;
+  return null;
+}
+
 async function handleBatchPrintPDF() {
   try {
     let recordIds;
@@ -952,17 +974,19 @@ async function handleBatchPrintPDF() {
     } catch (inputError) {
       return notify(inputError.message, 'warning');
     }
-    if (!(await askConfirm(`確定要批次列印 ${recordIds.length} 筆記錄嗎？`))) return;
-    await performBatchPrintPDF(recordIds);
+    const mode = await askPrintMode(recordIds.length);
+    if (!mode) return;
+    await performBatchPrintPDF(recordIds, mode);
   } catch (error) {
     console.error('批次列印失敗:', error);
     await notify('批次列印失敗：' + error.message, 'error');
   }
 }
 
-async function performBatchPrintPDF(recordIds) {
-  window.PR_LOG.debug('[PDF Batch] Starting performBatchPrintPDF with record IDs:', recordIds);
+async function performBatchPrintPDF(recordIds, mode = PRINT_MODE.MERGED) {
+  window.PR_LOG.debug('[PDF Batch] Starting performBatchPrintPDF with record IDs:', recordIds, 'mode:', mode);
   ensurePdfDeps();
+  if (mode === PRINT_MODE.SEPARATE && !window.JSZip) throw new Error('JSZip 未載入，請確認自定義 library 已加入');
   createLoadingOverlay();
   const appId = kintone.app.getId();
   let processed = 0;
@@ -970,50 +994,19 @@ async function performBatchPrintPDF(recordIds) {
   const skippedAll = [];
 
   try {
-    // 全部畫進同一份 PDF：明細＋附件＋明細＋附件…（依輸入的記錄順序）；字型只嵌一次、整份只存一次
-    const { pdfDoc: merged, font } = await createPdfWithFont();
-    // 記錄一次查回來（每 100 筆一次），不再一筆一筆查
-    updateResultMessage('讀取記錄...', 'info');
-    const byId = await fetchRecordsByIds(appId, recordIds);
-
-    for (const recordId of recordIds) {
-      window.PR_LOG.debug(`[PDF Batch] Start processing record: ${recordId}`);
-      updateResultMessage(`處理記錄 ${recordId}...`, 'info');
-      updateProgress((processed / recordIds.length) * 100);
-
-      const before = merged.getPageCount();
-      try {
-        const record = byId.get(recordId);
-        if (!record) throw new Error('找不到記錄（可能已刪除或沒有權限）');
-        const skipped = await drawRecordInto(merged, font, record, recordId);
-        skipped.forEach((name) => skippedAll.push(`記錄 ${recordId}：${name}`));
-        processed++;
-        window.PR_LOG.debug(`[PDF Batch] Added record ${recordId} (${merged.getPageCount() - before} pages) to merged PDF.`);
-      } catch (recordError) {
-        console.error(`[PDF Batch] 記錄 ${recordId} 處理失敗:`, recordError);
-        const errMsg = recordError.message || (typeof recordError === 'object' ? JSON.stringify(recordError) : String(recordError));
-        failed.push({ id: recordId, message: errMsg });
-        // 畫到一半失敗：拿掉這筆已加進去的頁，失敗的記錄不放進 PDF
-        while (merged.getPageCount() > before) merged.removePage(merged.getPageCount() - 1);
-      }
-
+    if (mode === PRINT_MODE.SEPARATE) {
+      await printSeparateZip(appId, recordIds, { failed, skippedAll, onDone: () => processed++ });
+    } else {
+      await printMergedPdf(appId, recordIds, { failed, skippedAll, onDone: () => processed++ });
     }
 
-    window.PR_LOG.debug(`[PDF Batch] Loop completed. Success = ${processed}, Failed = ${failed.length}`);
-    if (!processed) throw new Error(`全部 ${failed.length} 筆都失敗：\n${failed.map((f) => `記錄 ${f.id}：${f.message}`).join('\n')}`);
-
-    updateResultMessage('正在合併 PDF 檔案...', 'info');
-    updateProgress(95);
-
-    const mergedBytes = await merged.save();
-    saveAs(new Blob([mergedBytes], { type: 'application/pdf' }), `批次列印_${formatDateTime(new Date())}.pdf`);
-
     updateProgress(100);
+    const where = mode === PRINT_MODE.SEPARATE ? 'ZIP' : 'PDF';
     const skipNote = skippedAll.length ? `\n\n以下附件不是 PDF／圖片或讀取失敗，沒有放進 PDF：\n${skippedAll.join('\n')}` : '';
     if (failed.length) {
       const failDetail = failed.map((f) => `記錄 ${f.id}：${f.message}`).join('\n');
       console.warn('[PDF Batch] Completed with failures:', failDetail);
-      updateResultMessage(`⚠️ 完成，但有 ${failed.length} 筆失敗（未包含在 PDF 內）：\n${failDetail}\n\n成功 ${processed} 筆${skipNote}`, 'warning');
+      updateResultMessage(`⚠️ 完成，但有 ${failed.length} 筆失敗（未包含在 ${where} 內）：\n${failDetail}\n\n成功 ${processed} 筆${skipNote}`, 'warning');
     } else if (skippedAll.length) {
       updateResultMessage(`⚠️ 列印完成，共 ${processed} 筆記錄${skipNote}`, 'warning');
     } else {
@@ -1028,13 +1021,85 @@ async function performBatchPrintPDF(recordIds) {
   }
 }
 
+const recordFailMessage = (e) => e.message || (typeof e === 'object' ? JSON.stringify(e) : String(e));
+const allFailedError = (failed) => new Error(`全部 ${failed.length} 筆都失敗：\n${failed.map((f) => `記錄 ${f.id}：${f.message}`).join('\n')}`);
+
+/** 一筆一個 PDF（明細＋附件，與詳細頁「下載此筆」同一份內容與檔名），打包成 ZIP（同請購庶務） */
+async function printSeparateZip(appId, recordIds, { failed, skippedAll, onDone }) {
+  const zip = new window.JSZip();
+  updateResultMessage('讀取記錄...', 'info');
+  const byId = await fetchRecordsByIds(appId, recordIds);
+  let ok = 0;
+  for (const recordId of recordIds) {
+    updateResultMessage(`處理記錄 ${recordId}...`, 'info');
+    updateProgress((ok / recordIds.length) * 100);
+    try {
+      const record = byId.get(recordId);
+      if (!record) throw new Error('找不到記錄（可能已刪除或沒有權限）');
+      const { blob, skipped } = await generateRecordPDF(record, recordId);
+      skipped.forEach((name) => skippedAll.push(`記錄 ${recordId}：${name}`));
+      zip.file(generatePDFFileName(record, recordId), blob);
+      ok++;
+      onDone();
+    } catch (recordError) {
+      console.error(`[PDF Batch] 記錄 ${recordId} 處理失敗:`, recordError);
+      failed.push({ id: recordId, message: recordFailMessage(recordError) });
+    }
+  }
+  if (!ok) throw allFailedError(failed);
+  updateResultMessage('正在打包 ZIP 檔案...', 'info');
+  updateProgress(95);
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  saveAs(zipBlob, `批次列印_${formatDateTime(new Date())}.zip`);
+}
+
+/** 全部畫進同一份 PDF：明細＋附件＋明細＋附件…（依輸入的記錄順序）；字型只嵌一次、整份只存一次 */
+async function printMergedPdf(appId, recordIds, { failed, skippedAll, onDone }) {
+  const { pdfDoc: merged, font } = await createPdfWithFont();
+  // 記錄一次查回來（每 100 筆一次），不再一筆一筆查
+  updateResultMessage('讀取記錄...', 'info');
+  const byId = await fetchRecordsByIds(appId, recordIds);
+  let ok = 0;
+
+  for (const recordId of recordIds) {
+    window.PR_LOG.debug(`[PDF Batch] Start processing record: ${recordId}`);
+    updateResultMessage(`處理記錄 ${recordId}...`, 'info');
+    updateProgress((ok / recordIds.length) * 100);
+
+    const before = merged.getPageCount();
+    try {
+      const record = byId.get(recordId);
+      if (!record) throw new Error('找不到記錄（可能已刪除或沒有權限）');
+      const skipped = await drawRecordInto(merged, font, record, recordId);
+      skipped.forEach((name) => skippedAll.push(`記錄 ${recordId}：${name}`));
+      ok++;
+      onDone();
+      window.PR_LOG.debug(`[PDF Batch] Added record ${recordId} (${merged.getPageCount() - before} pages) to merged PDF.`);
+    } catch (recordError) {
+      console.error(`[PDF Batch] 記錄 ${recordId} 處理失敗:`, recordError);
+      failed.push({ id: recordId, message: recordFailMessage(recordError) });
+      // 畫到一半失敗：拿掉這筆已加進去的頁，失敗的記錄不放進 PDF
+      while (merged.getPageCount() > before) merged.removePage(merged.getPageCount() - 1);
+    }
+  }
+
+  if (!ok) throw allFailedError(failed);
+  updateResultMessage('正在合併 PDF 檔案...', 'info');
+  updateProgress(95);
+  const mergedBytes = await merged.save();
+  saveAs(new Blob([mergedBytes], { type: 'application/pdf' }), `批次列印_${formatDateTime(new Date())}.pdf`);
+}
+
 const generatePDFFileName = (record, id) => {
   let company = record[F.COMPANY_NAME]?.value?.trim() || '';
   company = company?.startsWith('ＮＸ') ? 'NX' : '聯海';
   // 受款人欄位資料可能夾雜 Tab／換行等控制字元（例如「代號\t姓名」格式），
   // 這類字元 Windows 檔名不允許，會讓解壓縮工具跳過該檔案而誤以為 ZIP 是空的
   const payName = (record[F.PAYEE]?.value || '').replace(/[\t\n\r]+/g, ' ').trim();
-  return safeFileName(`交通費請款單${id}_${company}(${payName}).pdf`);
+  // 檔名格式同請購庶務：最後加上總金額（四位數以上加千分位，例如 _$2,450）；沒有金額時不加
+  const total = String(record[F.TOTAL_AMOUNT]?.value ?? '').trim();
+  const totalSuffix = total !== '' && !Number.isNaN(Number(total)) ? `_$${Number(total).toLocaleString('en-US')}` : '';
+  return safeFileName(`交通費${id}_${company}(${payName})${totalSuffix}.pdf`);
 };
 
 // ======================== UI（維持原樣）========================
@@ -1257,7 +1322,7 @@ async function initUI() {
   }
 }
 
-export { TABLE_CONFIG, NUMERIC_COLUMNS, LIMITS, getTableData, buildHeaderRows, generatePDFFileName, attachmentKind, appendAttachments, safeFileName, attachmentBytes, fetchRecordsByIds };
+export { PRINT_MODE, askPrintMode, TABLE_CONFIG, NUMERIC_COLUMNS, LIMITS, getTableData, buildHeaderRows, generatePDFFileName, attachmentKind, appendAttachments, safeFileName, attachmentBytes, fetchRecordsByIds };
 
 /** 入口檔 import '…?install' 時呼叫：註冊事件（載入時只定義函式） */
 export const install = () => {

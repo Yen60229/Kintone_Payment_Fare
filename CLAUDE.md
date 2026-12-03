@@ -27,7 +27,7 @@
 ```bash
 npm test && bash tests/syntax.test.sh && npm run scan
 ```
-目前基準：**44 支測試／905 項斷言**、語法檢查 **35 檔**、硬編碼掃描 **12 處**。
+目前基準：**44 支測試／908 項斷言**、語法檢查 **35 檔**、硬編碼掃描 **12 處**。
 掃描數字若無故上升，多半是**註解裡寫了 App ID 數字**（規則 1 刻意連註解一起掃）——
 註解請改引用常數名（如 `APPS.APPROVAL_FLOW`），不要寫 App 的數字。
 測試檔命名 `tests/*.test.cjs`（plug-in 為 `plugins/*/tests/*.test.cjs`），`scripts/run-tests.cjs` 會自動找到，不用改 `package.json`。
@@ -47,7 +47,7 @@ npm test && bash tests/syntax.test.sh && npm run scan
 更新 `form_snapshots/749_rev<revision>_traffic_table.json` 與 config 的 `TRAFFIC_TABLE_LAYOUT`（`config.test` 會比對兩者）。
 
 ## kintone 環境
-開發與驗證都在**測試區 App 749**（交通費請款單）。正式區 App 尚未建立。
+開發與驗證都在**測試區 App 749**（交通費請款單）。正式區請款單是 **App 758**（config `ENV_SETTINGS.prod.APPS.TRAFFIC_PAYMENT`，其餘主檔與測試區共用）。
 `APPS.PAYMENT` 用 `kintone.app.getId()` 動態取得。改欄位前先用 kintone MCP 查 749 的欄位（`kintone-get-form-fields`），再改 config 的 `FIELDS`。
 
 ## 建置
