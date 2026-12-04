@@ -243,6 +243,17 @@ check('validate：發票／高鐵票沒填發票號碼 → 必填錯誤，點名
   assert.ok(errs[0].includes('第 1 行') && errs[0].includes(COLS.INVOICE_NO), errs[0]);
 });
 
+check('validate：賣方統編有填但不是 8 碼數字 → 錯誤點名第幾行；8 碼或空白通過', () => {
+  const { R } = setup();
+  const rec = (ids) => record(ids.map((id) => row({ [COLS.VEHICLE]: '火車', [COLS.RECEIPT_TYPE]: '收據', [COLS.SELLER_TAX_ID]: id })));
+  const errs = R.validate(rec(['1234567', '12345678', '', '123456789', 'AB345678']));
+  assert.strictEqual(errs.length, 3, errs.join('\n'));
+  [['第 1 行', '1234567'], ['第 4 行', '123456789'], ['第 5 行', 'AB345678']].forEach(([line, id], k) => {
+    assert.ok(errs[k].includes(line) && errs[k].includes(COLS.SELLER_TAX_ID) && errs[k].includes(id), errs[k]);
+  });
+  assert.deepStrictEqual([...R.validate(rec(['12345678', '', ' 87654321 ']))], []);
+});
+
 check('validate：同一張發票在本單填兩次 → 錯誤列出重複的行；前後空白視為相同', () => {
   const { R } = setup();
   const r = record([
