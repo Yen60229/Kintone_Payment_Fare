@@ -525,6 +525,12 @@ const validate = (record) => {
       errors.push(`「${COLS.INVOICE_NO}」**${no}** 在本單重複填寫（第 ${seen[no].join('、')} 行）\n※ 同一張發票只能填一次`);
     });
 
+  // 賣方統編：有填就要 8 碼數字
+  rows.forEach((row, i) => {
+    const taxId = (row.value[COLS.SELLER_TAX_ID]?.value || '').trim();
+    if (taxId && !/^\d{8}$/.test(taxId)) errors.push(`第 ${i + 1} 行「${COLS.SELLER_TAX_ID}」**${taxId}**：**須為 8 碼數字**`);
+  });
+
   // 手續費：不可為負數；不可填的交通工具（normalize 會先清空，這裡是保險）不能有值
   rows.forEach((row, i) => {
     const raw = row.value[COLS.FEE]?.value;
