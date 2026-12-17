@@ -199,6 +199,7 @@
           { org: '汽車貨運部', title: '部長', group: 'BH_LT_部長' },
           { org: '安全品質推動部', title: '部長', group: 'HQ_部長' },
           { org: '事業本部', title: '部長', group: 'HQ_部長' },
+          { org: '事業本部', title: '顧問', group: 'BH_部長' },
           { org: '總務部', title: '部長', group: 'HQ_ACC_課長' },
           { org: '物流運輸事業部', title: '部長', group: 'BH_部長' },
         ].map((r) => Object.freeze(r)),

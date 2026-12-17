@@ -42,6 +42,14 @@ global.alert = (m) => env.alerts.push(m);
 global.confirm = () => true;
 global.Swal = { fire: (o) => env.swal.push(o) };
 const queryName = (q) => (q.match(/簽核流程名稱 = "(.*)"/) || q.match(/簽核所屬單位 in \("(.*?)"\)/) || [])[1];
+// 假主檔：組織代碼查詢時補上「簽核所屬單位」（真的 API 會回傳），程式只取代碼完全相同的那筆
+const masterRecords = (master, q) => {
+  const key = queryName(q);
+  const rec = master[key];
+  if (!rec) return [];
+  const byOrg = /簽核所屬單位 in/.test(q);
+  return [byOrg && !rec["簽核所屬單位"] ? { ...rec, 簽核所屬單位: { value: [{ code: key, name: key }] } } : rec];
+};
 global.kintone = {
   app: {
     getId: () => 749,
@@ -74,7 +82,7 @@ global.kintone = {
         return Promise.resolve({ users: all.slice(params.offset, params.offset + params.size) });
       }
       if (url === '/v1/users.json') return Promise.resolve({ users: [] });
-      const records = params.app === env.C.APPS.ACCOUNTING_MAP ? [env.accountingRecord] : env.master[queryName(params.query)] ? [env.master[queryName(params.query)]] : [];
+      const records = params.app === env.C.APPS.ACCOUNTING_MAP ? [env.accountingRecord] : masterRecords(env.master, params.query);
       if (typeof onOk === 'function') {
         setTimeout(() => onOk({ records }), 0);
         return undefined;

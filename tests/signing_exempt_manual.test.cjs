@@ -37,6 +37,14 @@ const loadSigning = () => {
   global.confirm = () => true;
   // 特殊簽核流程用名稱查、其他用組織代碼查「簽核所屬單位」；假主檔用查詢鍵（名稱或組織代碼）對應
   const queryName = (q) => (q.match(/簽核流程名稱 = "(.*)"/) || q.match(/簽核所屬單位 in \("(.*?)"\)/) || [])[1];
+// 假主檔：組織代碼查詢時補上「簽核所屬單位」（真的 API 會回傳），程式只取代碼完全相同的那筆
+const masterRecords = (master, q) => {
+  const key = queryName(q);
+  const rec = master[key];
+  if (!rec) return [];
+  const byOrg = /簽核所屬單位 in/.test(q);
+  return [byOrg && !rec["簽核所屬單位"] ? { ...rec, 簽核所屬單位: { value: [{ code: key, name: key }] } } : rec];
+};
   global.kintone = {
     app: {
       getId: () => 749,
@@ -70,7 +78,7 @@ const loadSigning = () => {
         if (url === '/v1/user/organizations.json') {
           return Promise.resolve({ organizationTitles: env.orgs[params.code] || [] });
         }
-        const records = params.app === env.C.APPS.ACCOUNTING_MAP ? [env.accountingRecord] : env.master[queryName(params.query)] ? [env.master[queryName(params.query)]] : [];
+        const records = params.app === env.C.APPS.ACCOUNTING_MAP ? [env.accountingRecord] : masterRecords(env.master, params.query);
         if (typeof onOk === 'function') {
           setTimeout(() => onOk({ records }), 0); // 網路回應一定晚於 show 事件結束
           return undefined;

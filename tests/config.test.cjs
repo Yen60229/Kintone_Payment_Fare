@@ -414,7 +414,7 @@ check('手續費：COLS.FEE＝手續費、TRAFFIC_RULES.FEE_VEHICLES＝[高鐵]�
   assert.strictEqual(c.REF_FIELDS.TRAFFIC_RULE_MASTER.FLAG_FEE, '可填手續費');
 });
 
-check('DIRECTOR_UPLINE（2026-11-16 取代依費用歸屬帶部長）：8 筆部長對照、放單位部長_支店長、只在填單／草稿／駁回時重算', () => {
+check('DIRECTOR_UPLINE（2026-11-16 取代依費用歸屬帶部長）：9 筆部長對照、放單位部長_支店長、只在填單／草稿／駁回時重算', () => {
   const d = c.DIRECTOR_UPLINE;
   assert.ok(!('DIRECTOR_BY_COST_CENTER' in c), '舊的依費用歸屬帶部長設定已刪');
   assert.strictEqual(d.SLOT, '單位部長_支店長');
@@ -428,6 +428,7 @@ check('DIRECTOR_UPLINE（2026-11-16 取代依費用歸屬帶部長）：8 筆部
     ['汽車貨運部', '部長', 'BH_LT_部長'],
     ['安全品質推動部', '部長', 'HQ_部長'],
     ['事業本部', '部長', 'HQ_部長'],
+    ['事業本部', '顧問', 'BH_部長'],
     ['總務部', '部長', 'HQ_ACC_課長'],
     ['物流運輸事業部', '部長', 'BH_部長'],
   ]);

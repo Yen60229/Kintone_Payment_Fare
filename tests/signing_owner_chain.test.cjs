@@ -43,6 +43,15 @@ const loadSigning = () => {
   global.confirm = () => true;
   // 特殊簽核流程用名稱查、其他用組織代碼查「簽核所屬單位」；假主檔用查詢鍵（名稱或組織代碼）對應
   const queryName = (q) => (q.match(/簽核流程名稱 = "(.*)"/) || q.match(/簽核所屬單位 in \("(.*?)"\)/) || [])[1];
+// 假主檔：組織代碼查詢時補上「簽核所屬單位」（真的 API 會回傳），程式只取代碼完全相同的那筆
+const masterRecords = (master, q) => {
+  const key = queryName(q);
+  const rec = master[key];
+  if (!rec) return [];
+  if (Array.isArray(rec)) return rec; // 直接指定 API 回傳的多筆（子組織的記錄也會被 in 查到）
+  const byOrg = /簽核所屬單位 in/.test(q);
+  return [byOrg && !rec["簽核所屬單位"] ? { ...rec, 簽核所屬單位: { value: [{ code: key, name: key }] } } : rec];
+};
   global.kintone = {
     app: {
       getId: () => 749,
@@ -72,7 +81,7 @@ const loadSigning = () => {
         if (url === '/v1/user/organizations.json') {
           return Promise.resolve({ organizationTitles: env.orgs[params.code] || [] });
         }
-        const records = params.app === env.C.APPS.ACCOUNTING_MAP ? [env.accountingRecord] : env.master[queryName(params.query)] ? [env.master[queryName(params.query)]] : [];
+        const records = params.app === env.C.APPS.ACCOUNTING_MAP ? [env.accountingRecord] : masterRecords(env.master, params.query);
         if (typeof onOk === 'function') {
           Promise.resolve().then(() => onOk({ records }));
           return undefined;
@@ -299,7 +308,7 @@ const NAME = '航空貨物部-台北營業課';
 
   await check('六大簽核流程部門（總務部）：只查部長欄位、只排部長', async () => {
     await run({ orgName: '總務部', title: '課長', master: masterOf({ 單位部長_支店長: 'H' }) });
-    assert.deepStrictEqual(approvalCall().params.fields, ['簽核流程名稱', '請購單位部長']);
+    assert.deepStrictEqual(approvalCall().params.fields, ['簽核流程名稱', '簽核所屬單位', '請購單位部長']);
     assert.deepStrictEqual(filledSlots(), ['單位部長_支店長']);
     assert.deepStrictEqual(counts(), ['0人', '0人']);
   });
@@ -313,10 +322,10 @@ const NAME = '航空貨物部-台北營業課';
 
   await check('營業戰略部等需檢查部長的部門：主要職稱是部長時才算六大特殊流程（只查部長欄位）', async () => {
     await run({ orgName: '汽車貨運部', title: '部長', queryName: '物流部長/汽車貨運部長', master: masterOf({ 單位部長_支店長: 'H2' }) });
-    assert.deepStrictEqual(approvalCall().params.fields, ['簽核流程名稱', '請購單位部長']);
+    assert.deepStrictEqual(approvalCall().params.fields, ['簽核流程名稱', '簽核所屬單位', '請購單位部長']);
     assert.deepStrictEqual(filledSlots(), ['單位部長_支店長']);
     await run({ orgName: '汽車貨運部', title: '課員', master: masterOf(FULL) });
-    assert.deepStrictEqual(approvalCall().params.fields.length, 7, '課員不是部長，走一般六格查詢');
+    assert.deepStrictEqual(approvalCall().params.fields.length, 8, '課員不是部長，走一般六格查詢');
   });
 
   await check('一般單位（新竹營業所-Sales Team）：用組織代碼查「簽核所屬單位」且限使用中，不再拼簽核流程名稱', async () => {
@@ -335,6 +344,19 @@ const NAME = '航空貨物部-台北營業課';
     await settle();
     assert.strictEqual(approvalCall().params.query, '簽核所屬單位 in ("ORG-CODE-1") and 使用狀況 in ("使用中")');
     assert.deepStrictEqual(filledSlots(), SLOTS);
+  });
+
+  await check('組織欄位 in 會連子組織一起查到：只取簽核所屬單位代碼完全相同的那筆（汽車貨運部不會排到汽車貨運部-新規開發）', async () => {
+    const orgField = (code) => ({ 簽核所屬單位: { value: [{ code, name: code }] } });
+    const child = { ...masterOf({ 單位主管3: 'CHILD3', 單位部長_支店長: 'H' }), ...orgField('汽車貨運部-新規開發') };
+    const own = { ...masterOf({ 單位主管3: 'OWN3', 單位部長_支店長: 'H' }), ...orgField('汽車貨運部') };
+    // kintone 預設依記錄號碼由大到小：子組織那筆排在前面
+    await run({ orgName: '汽車貨運部', title: '課員', master: [child, own] });
+    assert.ok(approvalCall().params.fields.includes('簽核所屬單位'), '要取回簽核所屬單位才比得出是哪一筆');
+    assert.deepStrictEqual(signers().單位主管3, ['OWN3']);
+    // 只查到子組織的記錄：當作沒設定，不排人
+    await run({ orgName: '汽車貨運部', title: '課員', master: [child] });
+    assert.deepStrictEqual(filledSlots(), []);
   });
 
   await check('台中支店長／總務部長／事業本部長（isSpecificDirector）：不排任何人，簽核欄位全隱藏', async () => {

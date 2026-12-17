@@ -428,6 +428,8 @@ const classifyOwner = (orgName, orgs, matchedIndex) => {
     approvalQuery: flowName
       ? `${AF.FLOW_NAME} = "${flowName}"`
       : `${AF.ORG} in ("${org.organization.code}") and ${AF.IN_USE} in ("${AF.IN_USE_VALUE}")`,
+    // 組織欄位的 in 會連子組織一起查到（汽車貨運部 → 汽車貨運部-新規開發），回來後只取代碼完全相同的那筆
+    orgCode: flowName ? '' : org.organization.code,
     // 未更動之前的名稱來觀察是否為六大簽核流程
     isSpecialDepartment: SPECIAL_DEPARTMENTS.includes(orgName) || (DIRECTOR_CHECK_DEPARTMENTS.includes(orgName) && orgs[0]?.title?.name === '部長'),
     // 台中支店長／營業戰略部長／總務部長／事業本部長：不帶入課／次／部長流程
@@ -439,14 +441,20 @@ const classifyOwner = (orgName, orgs, matchedIndex) => {
 
 /**
  * 查簽核流程主檔（APPS.APPROVAL_FLOW）的那一筆；查不到回 null。
- * @param {{ approvalQuery: string, isSpecialDepartment: boolean }} owner classifyOwner 的結果
+ * 用組織代碼查時，kintone 的 in 會連子組織的記錄一起回傳（預設依記錄號碼由大到小，子組織常排前面），
+ * 所以只取「簽核所屬單位」代碼完全相同的那筆；沒有就當作沒設定。
+ * @param {{ approvalQuery: string, orgCode: string, isSpecialDepartment: boolean }} owner classifyOwner 的結果
  * @returns {Promise<Object|null>}
  */
-const fetchManagerData = ({ approvalQuery, isSpecialDepartment }) => {
+const fetchManagerData = ({ approvalQuery, orgCode, isSpecialDepartment }) => {
   const apiFields = (isSpecialDepartment ? MANAGER_FIELDS_SPECIAL : MANAGER_FIELDS_MAPPING).map((field) => field.apiField);
   return kintone
-    .api(kintone.api.url('/k/v1/records', true), 'GET', { app: APPS.APPROVAL_FLOW, fields: [AF.FLOW_NAME, ...apiFields], query: approvalQuery })
-    .then((resp) => resp?.records?.[0] || null);
+    .api(kintone.api.url('/k/v1/records', true), 'GET', { app: APPS.APPROVAL_FLOW, fields: [AF.FLOW_NAME, AF.ORG, ...apiFields], query: approvalQuery })
+    .then((resp) => {
+      const records = resp?.records || [];
+      if (!orgCode) return records[0] || null;
+      return records.find((rec) => rec[AF.ORG]?.value?.some((o) => o.code === orgCode)) || null;
+    });
 };
 
 // ── 存檔時重算（2026-11-18）──────────────────────────────────────────────
